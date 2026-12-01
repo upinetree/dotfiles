@@ -1,4 +1,4 @@
-# HTML の artifact を、版の差分が読めるテキストにする。
+# HTML の artifact を、バージョンの差分が読めるテキストにする。
 #
 # HTML のまま diff を取ると、1 行が長いせいで 1 文の変更が段落ごとの差分になり、
 # どの節の変更かも読めない。ブロックごとに改行し、さらに「。」で 1 文 1 行に割り、
@@ -17,8 +17,8 @@ require "open3"
 require "optparse"
 require "strscan"
 
-# 割り方を変えると、前の版で作った text/current.txt と全行が食い違う。changelog に写して見分ける。
-# 3 は Python 版（artifact_text.py）と同じ出力で、Ruby への移植では上げていない。
+# 割り方を変えると、前のバージョンで作った text/current.txt と全行が食い違う。changelog に写して見分ける。
+# 3 は Python 実装（artifact_text.py）と同じ出力で、Ruby への移植では上げていない。
 # 4 でセルの中の <br>・<p> などで新しいセルに分かれていたのを直した（それ以降のセル番号がずれていた）
 TOOL_VERSION = 4
 
@@ -245,7 +245,7 @@ def write_text(html_path, out_path)
 end
 
 def write_diff(old_path, new_path, out_path, from:, to:, note: "")
-  # Ruby に unified diff の標準ライブラリは無いので diff(1) を使う。見出しは Python 版（difflib）にそろえる
+  # Ruby に unified diff の標準ライブラリは無いので diff(1) を使う。見出しは Python 実装（difflib）にそろえる
   out, status = Open3.capture2("diff", "-U1", "--label", from, "--label", to, old_path, new_path)
   out = out.force_encoding(Encoding::UTF_8) # ロケールが UTF-8 でないシェルでも日本語の行を扱えるように
   raise "diff failed: #{status}" if status.exitstatus > 1
