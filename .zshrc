@@ -5,7 +5,9 @@
 bindkey -e
 
 # for safe redirect
-set -o noclobber
+# エージェントには掛けない。bash の書き方の > が既存ファイルで失敗し、古い内容が残ったまま
+# 検証が通ったように見える事故が続いた（.zshenv の AGENT_SHELL の項を参照）
+[[ "$AGENT_SHELL" == "1" ]] || set -o noclobber
 
 # completions
 autoload -Uz compinit && compinit
