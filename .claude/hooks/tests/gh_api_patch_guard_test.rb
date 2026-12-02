@@ -8,7 +8,7 @@ require "tmpdir"
 require "fileutils"
 require_relative "../gh-api-patch-guard"
 
-# gh-api-patch-guard.rb を PreToolUse と同じ形の JSON で起動し、確認に回すか（ask）通すか（pass）を見る。
+# gh-api-patch-guard.rb を PreToolUse と同じ形の JSON で起動し、確認に回すか（ask）差し戻すか（deny）通すか（pass）を見る。
 # ケースは仕組みごとに代表を置く。ask の多くは自動のセキュリティレビューで見つかった抜け道の回帰で、
 # pass の多くは実際のセッションで誤検知だった形である
 class GhApiPatchGuardTest < Minitest::Test
@@ -88,12 +88,25 @@ class GhApiPatchGuardTest < Minitest::Test
       %(gh api -X PATCH #{R}/issues/1 -f body=x -fstate=closed),
       %(gh api -X PATCH #{R}/issues/1 -f body=x --field=state=closed),
       %(gh api -X PAT""CH #{CLOSE}),
-      %(g"h" api -X PATCH #{CLOSE}),
+      %(g"h" api -X PATCH #{CLOSE})
+    ])
+  end
+
+  # 引用符の外のグロブ・ブレース展開は確認せず差し戻す。引用符で囲んだ出し直しは通る
+  def test_glob_denied
+    assert_all(:deny, [
       %(gh api -X {PATCH,} #{CLOSE}),
       %(gh api -X PAT?H #{CLOSE}),
       %(gh ap? -X PATCH #{CLOSE}),
       %({gh,} api -X PATCH #{CLOSE}),
-      %(gh api -X PATCH repos/{owner}/{x}/issues/1 -f body=x)
+      %(gh api -X PATCH repos/{owner}/{x}/issues/1 -f body=x),
+      %(gh api #{R}/contents/a.rb?ref=abc --jq .content | base64 -d),
+      # \{ は展開されないが、グロブの判定は \ を外す前の値で見るので差し戻す側に倒れる
+      %(gh api graphql -f query=mut\\ation\\ {\\ a\\ })
+    ])
+    assert_all(:pass, [
+      %(gh api '#{R}/contents/a.rb?ref=abc' --jq .content | base64 -d),
+      %(gh api "#{R}/contents/a.rb?ref=abc" --jq .content)
     ])
   end
 
@@ -170,7 +183,7 @@ class GhApiPatchGuardTest < Minitest::Test
       %(gh a\\pi -X DELETE #{R}/issues/comments/1),
       %(\\gh api -X DELETE #{R}/issues/comments/1),
       %(gh api -X PATCH #{R}/issues/1 -f body=x -f st\\ate=closed),
-      %(gh api graphql -f query=mut\\ation\\ {\\ a\\ }),
+      %(gh api graphql -f query=mut\\ation),
       "cat <<EOF\n$(gh api -X PATCH #{CLOSE})\nEOF",
       %(for i (a b) gh api -X PATCH #{CLOSE}) # zsh だけの書き方は shfmt が読めないので確認に回す
     ])

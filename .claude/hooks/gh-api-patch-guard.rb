@@ -55,13 +55,19 @@
 #     mutation に差し替えられる
 #   - --hostname と URL のエンドポイント。GitHub 以外のホストへ送れる
 #   - --input。中身を確かめられない
-#   - gh api の引数の算術展開・グロブ・ブレース展開（$((...))、PAT?H、{PATCH,}）と、gh を xargs
-#     などから呼ぶ形・GH_HOST=x のような値を直書きした代入を前に置く形。実行される引数や送り先を
-#     文字列から読めない
+#   - gh api の引数の算術展開（$((...))）と、gh を xargs などから呼ぶ形・GH_HOST=x のような値を
+#     直書きした代入を前に置く形。実行される引数や送り先を文字列から読めない
+#
+# 差し戻すもの（deny。引用符で囲んで出し直させる）:
+#   - gh api の引数の引用符の外のグロブ・ブレース展開（PAT?H、{PATCH,}）。展開後の引数が読めないのは
+#     上と同じだが、確認を出しても判断の材料が無い。危ないのは一致や展開で引数が書き換わるときで、
+#     その値は確認する人にも見えない。実際に出た確認は URL の ?ref= を引用符なしで書いたものばかりで、
+#     引用符で囲めばエージェントだけで片が付く（2026-11 には、当時エージェントの zsh で有効だった
+#     nomatch のせいで、承認した 6 回とも no matches found で実行されなかった）
 #
 # 入力 : stdin に PreToolUse の JSON（.tool_input.command を使う）
-# 出力 : 確認に回すときだけ permissionDecision=ask を JSON で stdout。それ以外は無出力 exit 0
-#        （無出力なら settings の allow `Bash(gh api:*)` で通る）。
+# 出力 : 確認に回すときは permissionDecision=ask、差し戻すときは deny を JSON で stdout。
+#        それ以外は無出力 exit 0（無出力なら settings の allow `Bash(gh api:*)` で通る）。
 
 require "json"
 require "open3"
@@ -89,17 +95,21 @@ class Unreadable < StandardError; end
 # 理由にはコマンドの語や例外のメッセージを埋め込むので、不正な UTF-8 を置き換えてから JSON にする。
 # ここで例外が出るとフックが異常終了し、確認で済むコマンドまで止まる（settings の onFailure: block。
 # block が無ければ、逆に allow で確認なしに通ってしまう）
-def ask(reason)
+def decide(decision, reason)
   reason = reason.dup.force_encoding(Encoding::UTF_8).scrub("?")
   puts JSON.generate(
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
-      permissionDecision: "ask",
+      permissionDecision: decision,
       permissionDecisionReason: reason
     }
   )
   exit 0
 end
+
+def ask(reason) = decide("ask", reason)
+
+def deny(reason) = decide("deny", reason)
 
 # gh api を含みうるかの粗い判定。含まなければ shfmt を起動せずに通す。引用符とバックスラッシュを
 # 落として g"h" api も拾い、行継続（g\<改行>h）を消した形でも見る。ファイル名の gh-api-... は数えない
@@ -264,7 +274,7 @@ def graphql_query(fields)
   queries[0][:value]
 end
 
-# 1 つのコマンド呼び出しを判定する。gh api でなければ何もせず、確認に回すときは ask で終了する
+# 1 つのコマンド呼び出しを判定する。gh api でなければ何もせず、止めるときは ask か deny で終了する
 def judge(call)
   words = call.fetch("Args", []).map { |w| read_word(w) }
   idx = words.each_index.find { |i| gh_word?(words[i]) && api_like?(words[i + 1]) }
@@ -287,8 +297,9 @@ def judge(call)
   end
   globbed = words.select { |w| w[:glob] }.map { |w| w[:text] }
   if globbed.any?
-    ask("引用符の外の #{globbed.join(" ")} を、シェルがグロブ・ブレース展開で書き換えても問題ないか確認してください。" \
-        "展開後の引数はコマンドから読めず、この形は分類器も通りません。引用符で囲めば確認なしで通ります")
+    deny("引用符の外の #{globbed.join(" ")} は、シェルがグロブ・ブレース展開で書き換えうるので実行しませんでした。" \
+         "展開後の引数はコマンドから読めず、この形は分類器も通りません。" \
+         "引用符で囲んで実行し直してください（例: gh api 'repos/o/r/contents/a.rb?ref=abc'）")
   end
   if words.any? { |w| w[:dynamic] }
     ask("算術展開 $((...)) などで実行時に決まる gh api の引数が、書き込みにならないか確認してください。" \
