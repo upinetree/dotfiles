@@ -1,9 +1,15 @@
 # 非対話シェル（zsh -c / zsh -lc）でも mise 管理のツールを解決できるようにする。
 # mise activate は .zshrc にあるが対話シェルでしか読まれず、サブエージェント等の
 # シェルから codex 等が見えない問題への対策（.zshenv は全起動形態で読まれる）。
-# 注意: login シェルでは後続の /etc/zprofile（path_helper）が shims をシステム
-# パスの後ろに並べ替えるため、/usr/bin と競合する ruby/python は system 版が
-# 勝つ。それらは呼び出し側で絶対パス参照する（hooks.json 方式）。
+# ここで足した shims が後から効かなくなる起動形態が 2 つある。
+# - login シェル（zsh -lc）: 後続の /etc/zprofile（path_helper）が shims をシステム
+#   パスの後ろに並べ替えるため、/usr/bin と競合する ruby/python は system 版が勝つ。
+#   hook は .claude/hooks/ruby で Ruby を絶対パス参照してこれを避ける。
+# - Claude Code の Bash ツール: 各コマンドを zsh -c で起動したあとにシェルスナップショットを
+#   source し、その末尾の export PATH= が PATH を丸ごと置き換える。Claude 本体が mise を含まない
+#   PATH で起動された回はスナップショットの PATH もそうなり、ruby/python が system 版になる。
+#   SessionStart hook（.claude/hooks/mise-shims-env.sh）が CLAUDE_ENV_FILE 経由で、スナップショットの
+#   後に shims を足し直す。
 export PATH="$HOME/.local/share/mise/shims:$PATH"
 
 # エージェント（Claude Code・Codex。AGENT_SHELL はそれぞれの設定で注入する）は bash の書き方で
