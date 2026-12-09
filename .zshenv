@@ -10,6 +10,9 @@ export PATH="$HOME/.local/share/mise/shims:$PATH"
 # コマンドを書くので、bash に無い展開を外す。nomatch は引用符なしの --include=*.py や URL の ?ref= を
 # no matches found で落とし、equals は echo ==== のような = で始まる語をコマンドのパスに展開する。
 # Codex は .zshrc を読まないので、全起動形態で読まれるここに置く（noclobber は .zshrc 側で外す）
+# エージェントのシェルは LANG が空で渡され、Ruby の既定の外部エンコーディングが US-ASCII になる。
+# 日本語を含むファイルを読む rubocop・rspec -e が invalid byte sequence で落ちるので、空のときだけ補う
 if [[ "$AGENT_SHELL" == "1" ]]; then
   setopt no_nomatch no_equals
+  [[ -n "$LANG$LC_ALL" ]] || export LANG=en_US.UTF-8
 fi
