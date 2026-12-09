@@ -15,24 +15,26 @@ description: Claude のデスクトップアプリ（Code タブ）で、作業�
 
 ## 2. worktree の削除
 
-対象は、このセッションの中で作った git worktree（`git worktree add`、`EnterWorktree`、サブエージェントの `isolation: "worktree"` で作られて残っているもの）。会話の中で作った操作から列挙する。次は対象にしない。
+対象は次の 2 種類。
 
-- アプリがこのセッションのために用意した worktree（セッションの作業ディレクトリ）。`archive_session` が片付け、未コミットの変更があればディスクに残す
-- このセッションが作っていない worktree（ユーザーや別のセッションのもの）
+- このセッションの中で作った git worktree（`git worktree add`、`EnterWorktree`、サブエージェントの `isolation: "worktree"` で作られて残っているもの）。会話の中で作った操作から列挙する
+- このセッションの作業ディレクトリが git worktree（`git rev-parse --git-dir` と `--git-common-dir` が異なる）なら、その worktree。アーカイブで片付くとは限らない（2026-12 の試行で、変更も未 push のコミットも無い worktree がアーカイブ後に残った）ため、自分で消す。ただし `list_sessions` でまだアーカイブされていないほかのセッションの `cwd` がこの worktree を指していれば、そのセッションが使っているので対象にしない
+
+ユーザーや別のセッションが作った worktree は対象にしない。
 
 対象ごとに次を確かめる。
 
-1. `git -C <repo> worktree list --porcelain` に載っているか。載っていなければ消えている
+1. `git -C <repo> worktree list --porcelain` に載っているか。載っていなければ消えている。`locked` が付いていれば消さずに残す
 2. 未コミットの変更が無いか: `git -C <worktree> status --porcelain` が空（未追跡のファイルを含む）
 3. どの remote にも無いコミットが無いか: `git -C <worktree> log --oneline HEAD --not --remotes` が空。remote-tracking ref が古いと多めに出るだけなので、安全側に倒れる
 
-2 と 3 がどちらも空なら `git -C <repo> worktree remove <worktree>` で消す（`--force` は付けない）。ブランチは消さない。ignore 済みのファイル（`.env` や生成物）は worktree と一緒に消える。
+2 と 3 がどちらも空なら `git -C <repo> worktree remove <worktree>` で消す（`--force` は付けない。`<repo>` はメインのチェックアウトを指し、消す worktree の中から実行しない）。ブランチは消さない。ignore 済みのファイル（`.env` や生成物）は worktree と一緒に消える。作業ディレクトリの worktree を消した後は、Bash を呼ばずに 3 と 4 だけを行う（シェルの作業ディレクトリが無くなるため）。
 
 どちらかが空でなければ消さずに残し、最終報告に場所と残した理由（未コミットの変更、push していないコミット）を書く。消してよいかは聞かない。ディスクに残るので失われるものは無く、アーカイブの後でも別のセッションから片付けられる。
 
 ## 3. 最終報告
 
-アーカイブを呼ぶ前に、同じ応答の中で次を短く書く。
+次を、1 回目の `archive_session` を呼ぶ応答の本文として短く書く。thinking に書いてもユーザーには届かず、呼び直す応答には呼び出し以外を入れられないので、ここが最後に書ける場所になる。
 
 - レポート: 保存先とタイトル。書かなかったときは理由を一言
 - worktree: 消したもの、残したものと理由。対象が無ければ書かない
