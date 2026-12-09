@@ -19,6 +19,22 @@
 # 区切りの候補が来るたびに同じ内容で起動することになる。
 # 1 行目の「/ 自動実行」は、提案に留める注入文（[report-session 自動トリガー]）があった頃の
 # 名残で、過去の transcript と同じ見出しで数えられるよう残してある。
+# 記録する価値があるかの基準は archive-session skill と共有するので、report-session の SKILL.md の
+# 節を正本にして、発火のたびにそこから読む。読めなければ節の場所だけを渡す
+report_session_worth_criteria() {
+  local skill criteria=""
+  for skill in "$HOME/.claude/skills/report-session/SKILL.md" "$HOME/.agents/skills/report-session/SKILL.md"; do
+    [[ -f "$skill" ]] || continue
+    criteria="$(awk '/^## 自動起動時の要否判定/{f=1; next} f && /^## /{exit} f' "$skill" | sed '/./,$!d')"
+    break
+  done
+  if [[ -n "$criteria" ]]; then
+    printf '%s\n' "$criteria"
+  else
+    printf '%s\n' 'report-session skill の SKILL.md「自動起動時の要否判定」節を読んで判断する。'
+  fi
+}
+
 # $1: 区切りの候補の説明 / $2: 本当に区切りかを確かめる観点
 report_session_context() {
   cat <<EOF
@@ -27,10 +43,13 @@ $1
 次の 2 点を自分で評価せよ。
 
 1. 本当に作業の区切りか。$2作業がまだ続く見込みなら区切りではない（後の区切りに回す）。
-2. このセッションに「後から参照する価値のある学び・調査結果・設計判断」が蓄積されているか。このセッションで report-session を起動済みなら、前回の起動より後に蓄積された分だけで判断する。
+2. 記録する価値があるか。report-session skill の「自動起動時の要否判定」で判断する:
+
+$(report_session_worth_criteria)
 
 - 両方を満たす場合は、ユーザーに確認せず report-session skill を起動する（Claude Code では Skill ツールを使う）。ユーザーは、この自動実行を hook の設定で許可済みである。応答の最後に、バックグラウンドでレポートを作成中である旨を一行添える。
 - どちらかを満たさなければ、起動しない（何もしない。この判断に触れる必要もない）。
+- ユーザーがこのセッションのアーカイブを頼んでいるなら、ここでは起動しない。archive-session skill が同じ判定をしてから書く。
 EOF
 }
 
