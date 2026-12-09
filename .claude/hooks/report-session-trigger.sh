@@ -41,9 +41,11 @@ fi
 # --- ゲート0: 人の発言でないもの ---------------------------------------------
 # UserPromptSubmit は通知・定期実行・別セッションからのメッセージでも発火し、その文面
 # （"completed" や「完了」）がシグナルに当たる。hook の入力に出どころの項目は無い
-# （claude 2.1.323 で確認）ので、過去の transcript で人以外が送っていた書き出しで見分ける
+# （claude 2.1.323 で確認）ので、人以外が送る書き出しで見分ける。サブエージェントや別セッションの
+# 報告は transcript では「Another Claude session sent a message:」から始まるが、hook の .prompt には
+# その行が付かず <agent-message から渡る（2026-12-09 に hook の入力を記録して確認）
 case "${prompt#"${prompt%%[![:space:]]*}"}" in
-  '<task-notification'* | '<scheduled-task'* | 'Another Claude session sent a message:'*) exit 0 ;;
+  '<task-notification'* | '<scheduled-task'* | 'Another Claude session sent a message:'* | '<agent-message'*) exit 0 ;;
 esac
 
 # --- ゲート1: 満足/完了シグナル ---------------------------------------------
