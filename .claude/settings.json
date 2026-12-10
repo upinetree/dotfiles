@@ -182,6 +182,10 @@
             "type": "command",
             "command": "\"$HOME/.claude/hooks/ruby\" \"$HOME/.claude/hooks/gh-api-patch-guard.rb\"",
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/ruby\" \"$HOME/.claude/hooks/bash-command-guard.rb\""
           }
         ]
       }
