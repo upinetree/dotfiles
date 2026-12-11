@@ -9,14 +9,14 @@ require "securerandom"
 require "tmpdir"
 require "yaml"
 
-# 他人の skill は `gh skill install --pin <tag> --dir .agents/skills` で tag 固定の
+# 他人の skill は `gh skill install --pin <tag> --dir .agents/skills/vendor` で tag 固定の
 # コピーとして repo に取り込み、更新のたびにセキュリティレビューをして
 # REVIEWS_FILE に記録してからコミットする（CLAUDE.md「Vendored third-party skills」参照）。
 # gh skill は取得元・pin・tree SHA を SKILL.md の frontmatter（metadata.github-*）に
 # 書き込むので、別の lock ファイルは持たず frontmatter を台帳として読む。
 # レビュー記録は tree SHA で突き合わせる（tag は動かせるが tree SHA は内容そのもの）。
 class VendoredSkills
-  SKILLS_DIR = ".agents/skills"
+  SKILLS_DIR = ".agents/skills/vendor"
   REVIEWS_FILE = ".agents/vendored-skills-reviews.yml"
   ACCEPTED_VERDICTS = %w[ok ok-with-notes].freeze
 

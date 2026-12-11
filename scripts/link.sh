@@ -101,11 +101,14 @@ listup_dotfiles() {
   # ただし Claude Code は ~/.claude/skills しか読まない（2026-09 に claude -p で実測。
   # ~/.agents/skills 直読みはしない）ため、~/.claude/skills にも橋渡し link を張る。
   # 機械ローカルに直接置かれた skill には触れない（repo 由来の名前だけを link する）
-  for skill_dir in .agents/skills/*/; do
+  # 他人の skill は vendor/ に分けて置くが、link 先は自作と同じ階層に並べ、
+  # エージェントからの見え方（~/.claude/skills/<name>）を置き場所の変更で変えない
+  for skill_dir in .agents/skills/*/ .agents/skills/vendor/*/; do
     [ -d "$skill_dir" ] || continue
+    [ "$skill_dir" = ".agents/skills/vendor/" ] && continue
     skill_name=$(basename "$skill_dir")
-    DOTFILE_PAIRS+=(".agents/skills/$skill_name:~/.agents/skills/$skill_name")
-    DOTFILE_PAIRS+=(".agents/skills/$skill_name:~/.claude/skills/$skill_name")
+    DOTFILE_PAIRS+=("${skill_dir%/}:~/.agents/skills/$skill_name")
+    DOTFILE_PAIRS+=("${skill_dir%/}:~/.claude/skills/$skill_name")
   done
 
   OBSOLETED_PAIRS=(
