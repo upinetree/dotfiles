@@ -3,6 +3,7 @@
 
 require "json"
 require "open3"
+require "rbconfig"
 require "shellwords"
 
 class Doctor
@@ -16,6 +17,7 @@ class Doctor
   def run
     check_links
     check_hooks
+    check_vendored_skills
     puts "診断完了: #{@failures} 件の問題"
     @failures.zero?
   end
@@ -53,6 +55,17 @@ class Doctor
     end
   rescue SystemCallError => e
     report(false, "symlink 診断: #{e.message}")
+  end
+
+  # 他人の skill のコピーは git の管理外にあり、書き換わっても git status に出ない。
+  # lock の tree と一致するかをここで見る（ネットワークは使わない。最新 release との差は make skills-check）
+  def check_vendored_skills
+    output, status = Open3.capture2e(RbConfig.ruby, "scripts/vendored_skills.rb", "check", "--offline", chdir: @root)
+    lines = output.lines(chomp: true)
+    lines.each { |line| report(line.start_with?("OK: "), "vendored skill #{line.delete_prefix("OK: ")}") }
+    report(false, "vendored skill の確認が異常終了しました") if !status.success? && lines.all? { |line| line.start_with?("OK: ") }
+  rescue SystemCallError => e
+    report(false, "vendored skill 診断: #{e.message}")
   end
 
   def check_hooks

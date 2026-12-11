@@ -1,0 +1,3 @@
+# 他人の skill のコピーはコミットしない。版は ../../vendored-skills.lock.yml に固定し、make skills-install で取り出す
+*
+!.gitignore

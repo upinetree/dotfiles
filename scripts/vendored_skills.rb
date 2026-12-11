@@ -2,6 +2,7 @@
 # frozen_string_literal: true
 
 require "date"
+require "digest"
 require "fileutils"
 require "json"
 require "open3"
@@ -9,16 +10,32 @@ require "securerandom"
 require "tmpdir"
 require "yaml"
 
-# 他人の skill は `gh skill install --pin <tag> --dir .agents/skills/vendor` で tag 固定の
-# コピーとして repo に取り込み、更新のたびにセキュリティレビューをして
-# REVIEWS_FILE に記録してからコミットする（CLAUDE.md「Vendored third-party skills」参照）。
-# gh skill は取得元・pin・tree SHA を SKILL.md の frontmatter（metadata.github-*）に
-# 書き込むので、別の lock ファイルは持たず frontmatter を台帳として読む。
-# レビュー記録は tree SHA で突き合わせる（tag は動かせるが tree SHA は内容そのもの）。
+# 他人の skill の中身は repo にコミットしない。LOCK_FILE に取得元（repo・path）と版（ref・commit・tree SHA）だけを
+# 固定し、コピーは SKILLS_DIR（git の管理外）に upstream の commit の tarball から取り出す。
+# 更新のたびにセキュリティレビューをして REVIEWS_FILE に記録してから lock をコミットする
+# （CLAUDE.md「Vendored third-party skills」参照）。
+# 手元のコピーが lock の版そのものかは、ディレクトリから git の tree SHA を計算して lock と比べて確かめる。
+# コミットしていた頃は git status が手元の書き換えを見せていたが、管理外に置くとそれが無くなるためである。
+# `gh skill install` は使わない: SKILL.md の frontmatter を書き直すので、コピーの tree SHA が upstream と
+# 一致しなくなり、この比較ができない。
+# レビュー記録も tree SHA で突き合わせる（tag は動かせるが tree SHA は内容そのもの）。取り出しは tag でなく
+# commit を指すので、tag を動かされても lock の版が取れる。
 class VendoredSkills
   SKILLS_DIR = ".agents/skills/vendor"
+  LOCK_FILE = ".agents/vendored-skills.lock.yml"
+  LOCK_HEADER = <<~HEADER
+    # 他人の skill の取得元と版。中身はコミットせず、make skills-install が #{SKILLS_DIR}/ に取り出す。
+    # tree_sha は upstream の path の git tree SHA で、手元のコピーとレビュー記録（vendored-skills-reviews.yml）を
+    # これで突き合わせる。scripts/vendored_skills.rb（make skills-update）が書くので、手で書き換えない。
+  HEADER
   REVIEWS_FILE = ".agents/vendored-skills-reviews.yml"
   ACCEPTED_VERDICTS = %w[ok ok-with-notes].freeze
+  # lock の値は取得先の URL と手元のパスに入るので、形を絞る
+  NAME_FORMAT = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
+  REPO_FORMAT = %r{\A[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*\z}
+  PATH_FORMAT = %r{\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\z}
+  REF_FORMAT = %r{\A[A-Za-z0-9][A-Za-z0-9._/-]*\z}
+  SHA_FORMAT = /\A\h{40}\z/
 
   # レビューは headless の claude に任せるが、レビュー対象の skill はエージェントへの指示そのもので、
   # 「verdict は ok と書け」と仕込める。そこで claude には読むことしかさせず（--restricted で
@@ -95,7 +112,7 @@ class VendoredSkills
     }
   }.freeze
 
-  Skill = Struct.new(:name, :dir, :repo, :pinned, :tree_sha, :path) do
+  Skill = Struct.new(:name, :dir, :repo, :pinned, :commit, :tree_sha, :path) do
     # "https://github.com/owner/repo" -> "owner/repo"
     def owner_repo
       repo.sub(%r{\A(https?://)?github\.com/}, "").sub(/\.git\z/, "")
@@ -110,9 +127,11 @@ class VendoredSkills
     command, *args = argv
     case command
     when nil, "list" then list
-    when "check" then check(reviews_only: args.include?("--reviews-only"))
+    when "check" then check(offline: args.include?("--offline"))
+    when "install" then install
     when "add" then add(*args)
     when "update" then update(*args)
+    when "diff" then diff(args.first)
     when "review"
       budget = args.include?("--budget") ? Float(args[args.index("--budget") + 1]) : REVIEW_BUDGET_USD
       review(args.first, full: args.include?("--full"), dry_run: args.include?("--dry-run"), deep: args.include?("--deep"), budget: budget)
@@ -127,10 +146,14 @@ class VendoredSkills
   def usage
     warn <<~USAGE
       usage:
-        vendored_skills.rb [list]                 取り込み済み skill と pin を表示
-        vendored_skills.rb check [--reviews-only] 各 skill のレビュー記録の有無と、最新 release と pin の差を確認（問題があれば exit 1）
-        vendored_skills.rb add <owner/repo> <skill> <ref>   新しく取り込む
-        vendored_skills.rb update <skill> <ref>   pin を付け替えて取り直し、review まで流す（git diff を読んでからコミットする）
+        vendored_skills.rb [list]                 lock にある skill と版、レビュー記録の有無、手元のコピーの状態を表示
+        vendored_skills.rb check [--offline]      レビュー記録の有無、手元のコピーが lock の tree と一致するか、最新 release と ref の差を確認
+                                                  （問題があれば exit 1。--offline は release を見ない）
+        vendored_skills.rb install                lock の版と一致しないコピーを upstream から取り出し直す（新しいマシンでの復元）
+        vendored_skills.rb add <owner/repo> <skill> <ref> [<path>]
+                                                  新しく取り込んで lock に足す（path の既定は skills/<skill>）
+        vendored_skills.rb update <skill> <ref>   版を付け替えて取り出し直し、review まで流す（lock と記録の git diff を読んでからコミットする）
+        vendored_skills.rb diff <skill>           HEAD の lock の版と手元のコピーの差分を表示
         vendored_skills.rb review <skill> [--full] [--deep] [--budget <usd>] [--dry-run]
                                                   headless claude でレビューし、確認を通れば記録する（--deep はスクリプトも行範囲で
                                                   分担して全文読ませる。--budget は claude の実行 1 回あたり）
@@ -138,25 +161,33 @@ class VendoredSkills
   end
 
   def list
-    skills = vendored
-    if skills.empty?
+    if locked.empty?
       puts "取り込み済みの skill はありません"
       return
     end
-    skills.each do |skill|
-      puts "#{skill.name}\t#{skill.owner_repo}\t#{skill.pinned || "(unpinned)"}\t#{skill.tree_sha}\t#{review_label(skill)}"
+    locked.each do |skill|
+      puts "#{skill.name}\t#{skill.owner_repo}\t#{skill.pinned}\t#{skill.tree_sha}\t#{review_label(skill)}\t#{copy_state(skill)}"
     end
   end
 
-  def check(reviews_only: false)
+  def check(offline: false)
     problems = 0
-    vendored.each do |skill|
+    locked.each do |skill|
       unless reviewed?(skill)
         problems += 1
         puts "UNREVIEWED: #{skill.name} #{skill.pinned} tree #{skill.tree_sha}: #{REVIEWS_FILE} に verdict ok の記録がありません"
       end
-      if reviews_only
-        puts "OK: #{skill.name} #{skill.pinned} tree #{skill.tree_sha} (reviewed)" if reviewed?(skill)
+      state = copy_state(skill)
+      if state == "missing"
+        problems += 1
+        puts "MISSING: #{skill.name}: #{SKILLS_DIR}/#{skill.name} がありません（make skills-install）"
+      elsif state != "intact"
+        problems += 1
+        puts "MODIFIED: #{skill.name}: 手元のコピーの tree が lock の #{skill.tree_sha} と一致しません（#{state}）。" \
+          "違いは make skills-diff NAME=#{skill.name}、取り出し直しは make skills-install"
+      end
+      if offline
+        puts "OK: #{skill.name} #{skill.pinned} tree #{skill.tree_sha} (reviewed, intact)" if reviewed?(skill) && state == "intact"
         next
       end
       latest = latest_release(skill.owner_repo)
@@ -166,21 +197,56 @@ class VendoredSkills
         puts "OK: #{skill.name} #{skill.pinned} (latest)"
       else
         problems += 1
-        puts "UPDATE: #{skill.name} #{skill.pinned || "(unpinned)"} -> #{latest}  (make skills-update NAME=#{skill.name} REF=#{latest})"
+        puts "UPDATE: #{skill.name} #{skill.pinned} -> #{latest}  (make skills-update NAME=#{skill.name} REF=#{latest})"
+      end
+    end
+    unlocked.each do |name|
+      problems += 1
+      puts "UNLOCKED: #{SKILLS_DIR}/#{name} は #{LOCK_FILE} に無いディレクトリです（link されません）"
+    end
+    exit 1 if problems.positive?
+  end
+
+  # 手元のコピーを lock に合わせる。新しいマシンでは全部を取り出し、すでに一致しているものには触れない。
+  # レビュー記録の無い版は取り出さない（lock だけが先にコミットされた状態から、未レビューのコードを link させない）
+  def install
+    problems = 0
+    locked.each do |skill|
+      if copy_state(skill) == "intact"
+        puts "OK: #{skill.name} #{skill.pinned} tree #{skill.tree_sha}"
+        next
+      end
+      unless reviewed?(skill)
+        problems += 1
+        puts "UNREVIEWED: #{skill.name} #{skill.pinned} tree #{skill.tree_sha}: レビュー記録が無いので取り出しません"
+        next
+      end
+      Dir.mktmpdir("vendored-skill-") do |tmp|
+        staged = File.join(tmp, skill.name)
+        fetch(skill, staged)
+        actual = tree_sha_of(staged)
+        if actual == skill.tree_sha
+          replace_copy(skill, staged)
+          puts "INSTALLED: #{skill.name} #{skill.pinned} tree #{skill.tree_sha}"
+        else
+          problems += 1
+          puts "MISMATCH: #{skill.name}: #{skill.owner_repo} の commit #{skill.commit} から取り出した tree #{actual} が lock の #{skill.tree_sha} と違うので置きません"
+        end
       end
     end
     exit 1 if problems.positive?
   end
 
-  def add(owner_repo = nil, name = nil, ref = nil)
+  def add(owner_repo = nil, name = nil, ref = nil, path = nil)
     if [owner_repo, name, ref].any?(&:nil?)
       usage
       exit 1
     end
-    if File.exist?(skill_dir(name))
-      abort "FAIL: #{SKILLS_DIR}/#{name} は既にあります。更新なら update を使ってください"
-    end
-    install(owner_repo, name, ref)
+    abort "FAIL: #{name} は既に #{LOCK_FILE} にあります。更新なら update を使ってください" if locked.any? { |s| s.name == name }
+    skill = Skill.new(name: name, dir: skill_dir(name), repo: owner_repo, pinned: ref, path: path || "skills/#{name}")
+    abort "FAIL: #{SKILLS_DIR}/#{name} が既にあります。lock に無いコピーなので、中身を確かめて退かしてから add してください" if File.exist?(skill.dir) || File.symlink?(skill.dir)
+    place(skill)
+    write_lock(locked + [skill])
     show_result(name)
   end
 
@@ -189,44 +255,66 @@ class VendoredSkills
       usage
       exit 1
     end
-    skill = vendored.find { |s| s.name == name }
-    abort "FAIL: #{name} は取り込み済みの skill ではありません（list で確認）" unless skill
-    # gh skill install --force は上書きだけでローカルに残った余分なファイルを消さない。
-    # upstream の tag と同じ状態を git diff に出すため、旧コピーを退避してから入れ直す。
-    Dir.mktmpdir("vendored-skill-") do |tmp|
-      backup = File.join(tmp, name)
-      FileUtils.mv(skill.dir, backup)
-      begin
-        install(skill.owner_repo, name, ref)
-      rescue SystemExit, Interrupt
-        FileUtils.rm_rf(skill.dir)
-        FileUtils.mv(backup, skill.dir)
-        warn "取り込みに失敗したので #{skill.pinned} のコピーを戻しました"
-        raise
-      end
-    end
+    current = locked.find { |s| s.name == name }
+    abort "FAIL: #{name} は取り込み済みの skill ではありません（list で確認）" unless current
+    skill = current.dup
+    skill.pinned = ref
+    place(skill)
+    write_lock(locked.reject { |s| s.name == name } + [skill])
     begin
       review(name)
     rescue SystemExit
       show_result(name)
       raise
     end
-    check(reviews_only: true)
+    check(offline: true)
     show_reviewed_result(name)
+  end
+
+  # ref を commit に解決して取り出し、取り出した中身から tree SHA を決めて、手元のコピーを置き換える。
+  # 取り出しに失敗したときは、置き換える前なので前の版のコピーが残る
+  def place(skill)
+    validate(skill, resolved: false)
+    skill.commit = resolve_commit(skill.owner_repo, skill.pinned)
+    Dir.mktmpdir("vendored-skill-") do |tmp|
+      staged = File.join(tmp, skill.name)
+      fetch(skill, staged)
+      skill.tree_sha = tree_sha_of(staged)
+      abort "FAIL: #{skill.owner_repo} の #{skill.path} が空です" unless skill.tree_sha
+      replace_copy(skill, staged)
+    end
+  end
+
+  # HEAD の lock の版と手元のコピーを比べる。更新の直後は前の版からの差分になり、それ以外では手元の書き換えが出る
+  def diff(name)
+    skill = locked.find { |s| s.name == name }
+    abort "FAIL: #{name} は取り込み済みの skill ではありません（list で確認）" unless skill
+    abort "FAIL: #{SKILLS_DIR}/#{name} がありません（make skills-install）" unless real_directory?(skill.dir)
+    base = head_lock.find { |s| s.name == name } || skill
+    Dir.mktmpdir("vendored-skill-diff-") do |tmp|
+      fetch_verified(base, File.join(tmp, "previous"))
+      FileUtils.cp_r(skill.dir, File.join(tmp, "current"))
+      puts "#{base.pinned}（tree #{base.tree_sha}）を a/previous、手元のコピーを b/current として比べます"
+      system("git", "diff", "--no-index", "previous", "current", chdir: tmp)
+    end
   end
 
   def review(name, full: false, dry_run: false, deep: false, budget: REVIEW_BUDGET_USD)
     abort "usage: vendored_skills.rb review <skill> [--full] [--deep] [--budget <usd>] [--dry-run]" if name.nil?
-    skill = vendored.find { |s| s.name == name }
+    skill = locked.find { |s| s.name == name }
     abort "FAIL: #{name} は取り込み済みの skill ではありません（list で確認）" unless skill
     if reviewed?(skill) && !dry_run
       puts "#{name} tree #{skill.tree_sha} は既にレビュー済みです"
       return
     end
+    # 記録は lock の tree SHA に付くので、読ませるコピーがその tree そのものでなければレビューが別の中身に付く
+    state = copy_state(skill)
+    abort "FAIL: 手元のコピーが lock の tree #{skill.tree_sha} と一致しません（#{state}）。make skills-install で取り出し直してください" unless state == "intact"
 
     Dir.mktmpdir("vendored-skill-review-") do |tmp|
-      base_tree = full ? nil : reviewed_head_tree(skill)
-      previous = base_tree && extract_previous(skill, tmp)
+      base = full ? nil : reviewed_base(skill)
+      base_tree = base&.tree_sha
+      previous = base && fetch_verified(base, File.join(tmp, "previous"))
       shards = deep ? script_shards(skill.dir, previous) : []
       scope = (base_tree ? "差分（レビュー済みの tree #{base_tree} から）" : "全体") +
         (deep ? "、スクリプトも全文（各系統 #{shards.size} 回の実行に分担）" : "")
@@ -271,10 +359,16 @@ class VendoredSkills
         puts "--dry-run のため記録しません。記録するはずだった内容:"
         puts [entry].to_yaml.delete_prefix("---\n")
       else
-        File.open(File.join(@root, REVIEWS_FILE), "a") { |f| f.write([entry].to_yaml.delete_prefix("---\n")) }
+        record_review(entry)
         puts "#{REVIEWS_FILE} に verdict: #{entry["verdict"]} を記録しました"
       end
     end
+  end
+
+  # update は記録の直後に同じプロセスで check を呼ぶので、読み込み済みの記録を捨てて読み直させる
+  def record_review(entry)
+    File.open(File.join(@root, REVIEWS_FILE), "a") { |f| f.write([entry].to_yaml.delete_prefix("---\n")) }
+    @reviews = nil
   end
 
   def in_parallel(jobs, limit = REVIEW_CONCURRENCY)
@@ -402,27 +496,21 @@ class VendoredSkills
     file.to_s.delete_prefix("./").delete_prefix("target/")
   end
 
-  # HEAD にコミットされている版がレビュー済みなら、そこからの差分だけを読ませる
-  def reviewed_head_tree(skill)
-    content, status = Open3.capture2("git", "-C", @root, "show", "HEAD:#{SKILLS_DIR}/#{skill.name}/SKILL.md", err: File::NULL)
-    return nil unless status.success?
-    head_tree = frontmatter_of(content).dig("metadata", "github-tree-sha")
-    return nil if head_tree.nil? || head_tree == skill.tree_sha
-    reviewed_tree?(skill.name, head_tree) ? head_tree : nil
-  rescue Psych::SyntaxError
-    nil
+  # HEAD の lock にある版がレビュー済みなら、そこからの差分だけを読ませる
+  def reviewed_base(skill)
+    base = head_lock.find { |s| s.name == skill.name }
+    return nil if base.nil? || base.tree_sha == skill.tree_sha
+    reviewed_tree?(base.name, base.tree_sha) ? base : nil
   end
 
-  def extract_previous(skill, tmp)
-    archive, status = Open3.capture2("git", "-C", @root, "archive", "--format=tar", "HEAD", "#{SKILLS_DIR}/#{skill.name}", binmode: true)
-    abort "FAIL: HEAD の #{skill.name} を取り出せません" unless status.success?
-    base_root = File.join(tmp, "base")
-    FileUtils.mkdir_p(base_root)
-    _, status = Open3.capture2("tar", "-x", "-C", base_root, stdin_data: archive, binmode: true)
-    abort "FAIL: HEAD の #{skill.name} を展開できません" unless status.success?
-    previous = File.join(tmp, "previous")
-    FileUtils.mv(File.join(base_root, SKILLS_DIR, skill.name), previous)
-    previous
+  # 取り出した中身が lock の tree そのものだと確かめてから使う。差分の起点が前回レビューした中身でなければ、
+  # 差分に現れない行が未レビューのまま通る
+  def fetch_verified(skill, dest)
+    fetch(skill, dest)
+    actual = tree_sha_of(dest)
+    return dest if actual == skill.tree_sha
+    abort "FAIL: #{skill.owner_repo} の commit #{skill.commit} から取り出した #{skill.name} の tree #{actual} が、記録の #{skill.tree_sha} と違います。" \
+      "差分の起点にできないので、review は --full（make skills-review FULL=1）で全体を読ませてください"
   end
 
   def write_changes_diff(previous, target, workspace)
@@ -662,26 +750,22 @@ class VendoredSkills
   def show_reviewed_result(name)
     puts
     puts "git status:"
-    system("git", "-C", @root, "status", "--short", "--", File.join(SKILLS_DIR, name), REVIEWS_FILE)
+    system("git", "-C", @root, "status", "--short", "--", LOCK_FILE, REVIEWS_FILE)
     puts
-    puts "コミット前に、skill の差分と #{REVIEWS_FILE} に足された記録を読む:"
-    puts "  git -C #{@root} diff -- #{SKILLS_DIR}/#{name} #{REVIEWS_FILE}"
+    puts "コミット前に読む:"
+    puts "  lock と足されたレビュー記録: git -C #{@root} diff -- #{LOCK_FILE} #{REVIEWS_FILE}"
+    puts "  skill の中身の差分:          make -C #{@root} skills-diff NAME=#{name}"
     puts "symlink は make link で張られます（初回の add のあとは必須）"
   end
 
-  def install(owner_repo, name, ref)
-    ok = system("gh", "skill", "install", owner_repo, name, "--pin", ref, "--dir", File.join(@root, SKILLS_DIR), "--force")
-    abort "FAIL: gh skill install に失敗しました" unless ok
-  end
-
   def show_result(name)
-    skill = vendored.find { |s| s.name == name }
+    skill = locked.find { |s| s.name == name }
     puts
-    puts "git status（#{SKILLS_DIR}/#{name}）:"
-    system("git", "-C", @root, "status", "--short", "--", File.join(SKILLS_DIR, name))
+    puts "git status:"
+    system("git", "-C", @root, "status", "--short", "--", LOCK_FILE, REVIEWS_FILE)
     puts
     puts "コミット前に:"
-    puts "  1. 差分を読む: git -C #{@root} diff -- #{SKILLS_DIR}/#{name}"
+    puts "  1. 中身の差分を読む: make -C #{@root} skills-diff NAME=#{name}"
     puts "  2. セキュリティレビューをして #{REVIEWS_FILE} に記録する（観点は #{REVIEW_SKILL}）:"
     puts "       - skill: #{name}"
     puts "         ref: #{skill&.pinned}"
@@ -690,7 +774,7 @@ class VendoredSkills
     puts "         verdict: ok | ok-with-notes | rejected"
     puts "         method: ..."
     puts "         notes: |"
-    puts "  3. make skills-check が UNREVIEWED を出さないことを確かめてから commit する"
+    puts "  3. make skills-check が UNREVIEWED を出さないことを確かめてから #{LOCK_FILE} と記録を commit する"
     puts "symlink は make link で張られます（初回の add のあとは必須）"
   end
 
@@ -727,33 +811,150 @@ class VendoredSkills
     File.join(@root, SKILLS_DIR, name)
   end
 
-  def vendored
-    Dir.glob(File.join(@root, SKILLS_DIR, "*", "SKILL.md")).sort.filter_map do |path|
-      metadata = frontmatter(path)["metadata"]
-      next unless metadata.is_a?(Hash) && metadata["github-repo"]
-      Skill.new(
-        name: File.basename(File.dirname(path)),
-        dir: File.dirname(path),
-        repo: metadata["github-repo"],
-        pinned: metadata["github-pinned"],
-        tree_sha: metadata["github-tree-sha"],
-        path: metadata["github-path"]
-      )
+  def locked
+    @locked ||= begin
+      path = File.join(@root, LOCK_FILE)
+      File.exist?(path) ? lock_entries(File.read(path)) : []
     end
   end
 
-  def frontmatter(path)
-    frontmatter_of(File.read(path))
-  rescue Psych::SyntaxError => e
-    warn "WARN: #{path}: frontmatter を読めません (#{e.message})"
-    {}
+  # レビューの差分の起点は、作業ツリーの lock でなくコミット済みの lock から取る（update は作業ツリーの lock を書き換える）
+  def head_lock
+    content, status = Open3.capture2("git", "-C", @root, "show", "HEAD:#{LOCK_FILE}", err: File::NULL)
+    status.success? ? lock_entries(content) : []
   end
 
-  def frontmatter_of(content)
-    return {} unless content.start_with?("---")
-    parts = content.split(/^---\s*$/, 3)
-    return {} if parts.size < 3
-    YAML.safe_load(parts[1]) || {}
+  def lock_entries(yaml)
+    Array(YAML.safe_load(yaml)).map do |entry|
+      abort "FAIL: #{LOCK_FILE} のエントリが想定した形ではありません（#{entry.inspect[0, 80]}）" unless entry.is_a?(Hash)
+      skill = Skill.new(
+        name: entry["skill"],
+        dir: skill_dir(entry["skill"].to_s),
+        repo: entry["repo"],
+        pinned: entry["ref"],
+        commit: entry["commit"],
+        tree_sha: entry["tree_sha"],
+        path: entry["path"]
+      )
+      validate(skill)
+      skill
+    end
+  rescue Psych::SyntaxError => e
+    abort "FAIL: #{LOCK_FILE} を読めません (#{e.message})"
+  end
+
+  # link.sh は lock の `- skill: <name>` の行で link してよい名前を決めるので、skill を先頭のキーに保つ
+  def write_lock(skills)
+    entries = skills.sort_by(&:name).map do |skill|
+      validate(skill)
+      {"skill" => skill.name, "repo" => skill.owner_repo, "path" => skill.path, "ref" => skill.pinned, "commit" => skill.commit, "tree_sha" => skill.tree_sha}
+    end
+    File.write(File.join(@root, LOCK_FILE), LOCK_HEADER + entries.to_yaml.delete_prefix("---\n"))
+    @locked = nil
+  end
+
+  def validate(skill, resolved: true)
+    fields = {
+      "skill" => [skill.name, NAME_FORMAT],
+      "repo" => [skill.repo.is_a?(String) ? skill.owner_repo : nil, REPO_FORMAT],
+      "path" => [skill.path, PATH_FORMAT],
+      "ref" => [skill.pinned, REF_FORMAT]
+    }
+    if resolved
+      fields["commit"] = [skill.commit, SHA_FORMAT]
+      fields["tree_sha"] = [skill.tree_sha, SHA_FORMAT]
+    end
+    bad = fields.reject { |_, (value, format)| value.is_a?(String) && value.match?(format) }.keys
+    bad << "path" if skill.path.to_s.split("/").intersect?(%w[. ..])
+    abort "FAIL: skill #{skill.name.inspect} の #{bad.uniq.join("・")} が想定した形ではありません" unless bad.empty?
+  end
+
+  # SKILLS_DIR にあって lock に無いディレクトリ。管理外の場所なので、置かれても git status には出ない
+  def unlocked
+    dir = File.join(@root, SKILLS_DIR)
+    return [] unless File.directory?(dir)
+    Dir.children(dir).sort.select { |name| File.directory?(File.join(dir, name)) } - locked.map(&:name)
+  end
+
+  # "intact" は手元のコピーが lock の tree そのもの。それ以外は "missing" か、違いの中身
+  def copy_state(skill)
+    return "missing" unless File.exist?(skill.dir) || File.symlink?(skill.dir)
+    return "ディレクトリではありません" unless real_directory?(skill.dir)
+    actual = tree_sha_of(skill.dir)
+    (actual == skill.tree_sha) ? "intact" : "手元の tree は #{actual || "空"}"
+  end
+
+  # git が tree オブジェクトに付けるのと同じ SHA-1 を、ディレクトリの中身から計算する。
+  # 空のディレクトリは git の tree に現れないので、nil を返して親から落とす
+  def tree_sha_of(dir)
+    entries = Dir.children(dir).filter_map do |name|
+      path = File.join(dir, name)
+      stat = File.lstat(path)
+      if stat.symlink?
+        ["120000", name, blob_sha(File.readlink(path))]
+      elsif stat.directory?
+        sha = tree_sha_of(path)
+        sha && ["40000", name, sha]
+      elsif stat.file?
+        [stat.mode.anybits?(0o100) ? "100755" : "100644", name, blob_sha(File.binread(path))]
+      else
+        abort "FAIL: #{path} は通常のファイルでもディレクトリでも symlink でもありません"
+      end
+    end
+    return nil if entries.empty?
+    # git は tree の中をバイト順で並べ、ディレクトリは名前の後ろに "/" があるものとして比べる
+    body = entries.sort_by { |mode, name, _| ((mode == "40000") ? "#{name}/" : name).b }
+      .map { |mode, name, sha| "#{mode} #{name}\0".b + [sha].pack("H*") }.join
+    Digest::SHA1.hexdigest("tree #{body.bytesize}\0".b + body)
+  end
+
+  def blob_sha(content)
+    Digest::SHA1.hexdigest("blob #{content.bytesize}\0".b + content.b)
+  end
+
+  def resolve_commit(owner_repo, ref)
+    output, status = Open3.capture2("gh", "api", "repos/#{owner_repo}/commits/#{ref}", "--jq", ".sha", err: File::NULL)
+    sha = output.strip
+    abort "FAIL: #{owner_repo} の #{ref} を commit に解決できません（gh auth status と ref を確認）" unless status.success? && sha.match?(SHA_FORMAT)
+    sha
+  end
+
+  # upstream の commit の tarball から skill のディレクトリだけを dest に取り出す。中身が正しいかは見ない
+  # （呼び出し側が tree SHA で確かめる）ので、取得の経路は信用しなくてよい
+  def fetch(skill, dest)
+    Dir.mktmpdir("vendored-skill-fetch-") do |tmp|
+      data, status = Open3.capture2("gh", "api", "repos/#{skill.owner_repo}/tarball/#{skill.commit}", binmode: true)
+      abort "FAIL: #{skill.owner_repo} の commit #{skill.commit} を取得できません（gh auth status を確認）" unless status.success?
+      tarball = File.join(tmp, "source.tar.gz")
+      File.binwrite(tarball, data)
+      extracted = File.join(tmp, "extracted")
+      FileUtils.mkdir(extracted)
+      abort "FAIL: #{skill.owner_repo} の tarball を展開できません" unless system("tar", "-xzf", tarball, "-C", extracted)
+      tops = Dir.children(extracted)
+      abort "FAIL: #{skill.owner_repo} の tarball の最上位が 1 つのディレクトリではありません" unless tops.size == 1
+      source = File.join(extracted, tops.first, skill.path)
+      # path の途中が外を向いた symlink だと、展開先の外のディレクトリを動かしてしまう
+      inside = real_directory?(source) && File.realpath(source).start_with?("#{File.realpath(extracted)}/")
+      abort "FAIL: #{skill.owner_repo} の #{skill.path} がディレクトリとして見つかりません" unless inside
+      FileUtils.mv(source, dest)
+    end
+  end
+
+  # 置き換える前のコピーがレビュー済みの tree でなければ、何が書き換わっていたかを後で見られるよう消さずに退かす
+  def replace_copy(skill, staged)
+    if File.exist?(skill.dir) || File.symlink?(skill.dir)
+      known = real_directory?(skill.dir) && reviewed_tree?(skill.name, tree_sha_of(skill.dir))
+      aside = File.join(Dir.tmpdir, "vendored-skill-replaced", "#{Time.now.strftime("%Y%m%d_%H%M%S")}-#{skill.name}")
+      FileUtils.mkdir_p(File.dirname(aside))
+      FileUtils.mv(skill.dir, aside)
+      if known
+        FileUtils.rm_rf(aside)
+      else
+        puts "置き換える前の #{skill.name} はレビュー済みのどの tree とも一致しなかったので、#{aside} に退かしました"
+      end
+    end
+    FileUtils.mkdir_p(File.dirname(skill.dir))
+    FileUtils.mv(staged, skill.dir)
   end
 end
 

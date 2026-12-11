@@ -103,10 +103,18 @@ listup_dotfiles() {
   # 機械ローカルに直接置かれた skill には触れない（repo 由来の名前だけを link する）
   # 他人の skill は vendor/ に分けて置くが、link 先は自作と同じ階層に並べ、
   # エージェントからの見え方（~/.claude/skills/<name>）を置き場所の変更で変えない
+  # vendor/ は git の管理外なので、置かれただけのディレクトリは link しない。lock にある名前
+  # （scripts/vendored_skills.rb が `- skill: <name>` の行で書く）だけを対象にする。
+  # 中身が lock の版と一致するかはここでは見ない（make skills-check / make doctor が tree SHA で確かめる）
   for skill_dir in .agents/skills/*/ .agents/skills/vendor/*/; do
     [ -d "$skill_dir" ] || continue
     [ "$skill_dir" = ".agents/skills/vendor/" ] && continue
     skill_name=$(basename "$skill_dir")
+    case "$skill_dir" in
+    .agents/skills/vendor/*)
+      grep -qxF -- "- skill: $skill_name" .agents/vendored-skills.lock.yml 2>/dev/null || continue
+      ;;
+    esac
     DOTFILE_PAIRS+=("${skill_dir%/}:~/.agents/skills/$skill_name")
     DOTFILE_PAIRS+=("${skill_dir%/}:~/.claude/skills/$skill_name")
   done

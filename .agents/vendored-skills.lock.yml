@@ -1,0 +1,9 @@
+# 他人の skill の取得元と版。中身はコミットせず、make skills-install が .agents/skills/vendor/ に取り出す。
+# tree_sha は upstream の path の git tree SHA で、手元のコピーとレビュー記録（vendored-skills-reviews.yml）を
+# これで突き合わせる。scripts/vendored_skills.rb（make skills-update）が書くので、手で書き換えない。
+- skill: yomiyasu
+  repo: nanaism/yomiyasu
+  path: skills/yomiyasu
+  ref: v3.1.0
+  commit: db78b9bc5e868549b517a037df7a4d1c93edac23
+  tree_sha: 85d7fdff3e38dd8181d835e29cf42b278431658f
