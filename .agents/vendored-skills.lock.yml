@@ -4,6 +4,6 @@
 - skill: yomiyasu
   repo: nanaism/yomiyasu
   path: skills/yomiyasu
-  ref: v3.1.0
-  commit: db78b9bc5e868549b517a037df7a4d1c93edac23
-  tree_sha: 85d7fdff3e38dd8181d835e29cf42b278431658f
+  ref: v3.5.1
+  commit: f0b626fd7f7a4d466e0f6c6abb31dcd282c1164b
+  tree_sha: da257e89cc8d72535fd37c6deb46fadea22ddf84

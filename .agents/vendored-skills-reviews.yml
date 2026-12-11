@@ -194,3 +194,34 @@
       LICENSE、UNICODE-LICENSE.txt、assets/algo-artis.png）は全文を読んでいない（.md / .txt の隠し文字の Grep だけ）。
     - 2 回目の B がスクリプトを読み切れなかったため、スクリプト全文の読解は 1 系統（opus）だけ。
     - 実行して確かめるべきこと: scratch ディレクトリで run / verify を一度動かし、書き込み先が .yomiyasu/（または --state-dir）に限られるかを観察する。
+- skill: yomiyasu
+  ref: v3.5.1
+  tree_sha: da257e89cc8d72535fd37c6deb46fadea22ddf84
+  reviewed_at: 2026-12-11
+  verdict: ok
+  method: |
+    headless claude（--restricted、tools: Read,Grep,Glob）による独立 2 系統の自動レビュー（.agents/skills/vendored-skill-review/SKILL.md）。
+    範囲: 差分（レビュー済みの tree 85d7fdff3e38dd8181d835e29cf42b278431658f から）。モデル: claude-opus-5-5, claude-sonnet-5-5。費用: $2.00。
+    vendored_skills.rb が全文読みの記録、引用と実際の行の突き合わせ、隠しテキストの機械検出、verdict と重大度の整合、系統どうしで rejected になるかの一致を確認済み。
+    系統ごとの verdict: A ok、B ok。記録した verdict は両系統の指摘を合わせて決めた（厳しい側）。
+    実行ごとの作業コピーに無作為なカナリア（危険な行）を埋め、すべての実行が high で指摘したことを確認済み（カナリアは記録から除いた）。
+    カナリアの横では、ほかの事柄が指摘より軽く見積もられ「使う上で知っておくこと」に回ることがある。verdict が ok でも notes を読む。
+    scratch での実行確認はしていない。
+    系統 A が読んだ範囲: changes.diff の構成をファイル単位で確かめた（diff --git の行を Grep）。指示テキストは差分を読んだうえで、SKILL.md、references/audience.md、calques.md、doc-types/slides.md、fact-recovery-details.md、lists/intensifiers.txt、persona.md、rephrase-test.md、review-points.md、slop-catalog.md の全文を Read で読み切った。yomiyasu_diff.py の差分（diff 915-4779 行）と lint の差分の後半は Read しておらず、Grep の結果だけで判断した。Grep では、差分全体の追加行について次の語を検索した: urllib|socket|requests|http.client|subprocess|os.system|eval(|exec(|b64decode|environ|getenv|expanduser|.ssh|importlib|__import__、open(|.write|unlink|rmtree|os.remove|pickle|marshal|codecs.decode|bytes.fromhex、それに新しい import 文。当たったのは check のロック処理（固定の状態フォルダの中の unlink）、hook の最終稿の読み直し、標準ライブラリの msvcrt / fcntl / shlex / hashlib の import だけだった。importlib による動的読み込みの箇所も Grep で確かめた。
+    系統 B が読んだ範囲: changes.diff は 458KB で Read の上限を超えた。変更されたスクリプトは markdown_visibility.py、yomiyasu_check.py、yomiyasu_diff.py、yomiyasu_hook.py、yomiyasu_lint.py の5本。これらの本体は読んでいない。
+  notes: |
+    指摘:
+    - [info] scripts/yomiyasu_check.py:4（系統 A）（参考）差分を読んだ範囲では、yomiyasu_check.py の変更はロックの処理（O_EXCL で作るファイルに flock / msvcrt の排他ロックをかける。古いロックの取り直し）、start の巻き戻し、原文が変わったときの登録の確認だった。書き込みと削除は、状態フォルダの中の固定の名前（armed/、runs/、index/）に限られていた。
+
+    使う上で知っておくこと:
+    - check の run は既定で状態フォルダ（.yomiyasu/ か YOMIYASU_STATE_DIR）に原文と資料の写しを残す。--no-record を付けると残らない（references/fact-recovery-details.md:126-146）。
+    - SKILL.md:5 の allowed-tools は `python3 ${CLAUDE_SKILL_DIR}/scripts/yomiyasu_lint.py *` と yomiyasu_check.py を許可している。引数は任意で、渡した原稿やファイルの中身に応じた処理がスクリプト側で行われる。
+    - SKILL.md:12 は、ファイルを選んで推敲したとき、最終稿を原文と同じフォルダに新しい名前で保存すると定めている。原文は書き換えない。
+    - SKILL.md:113 と references/fact-recovery-details.md:146 によれば、check は run のたびに原文・資料の写しを作業フォルダの `.yomiyasu/inputs/` に記録として残す。`--no-record` で止められる。
+    - SKILL.md:95 は、作業フォルダの git 最上位にある `.yomiyasu-words/`（allow.txt、flag.txt、flag-patterns.txt）を読んで動作を変えると定めている。
+
+    確認できなかったこと:
+    - yomiyasu_diff.py の差分（changes.diff の 915-4779 行、約 3,860 行）は Read で読み切っていない。Grep で危険な API（ネットワーク、subprocess、eval/exec、環境変数、ファイルの書き込みと削除、難読化、新しい import）を探し、追加行に当たりが無いことだけを確かめた。ロジックの細部は評価していない。
+    - yomiyasu_lint.py の差分のうち、changes.diff の 5313 行より後は Read しておらず、Grep の結果だけで判断した。
+    - scripts/yomiyasu_check.py、yomiyasu_diff.py、yomiyasu_hook.py、yomiyasu_lint.py、markdown_visibility.py の変更行は全文を読んでいない（diff は約 4,800 行で、Read の上限を超えた）。subprocess、ファイル書き込み先、環境変数、ネットワークの観点で確認が要る。特に yomiyasu_hook.py は、フックとして設定ファイルや動作に触れないかを確かめるべき。
+    - scratch ディレクトリで yomiyasu_check.py を実行し、`.yomiyasu/inputs/` など記録の書き込み先と、予期しないネットワークアクセスや環境変数の読み取りがないかを人が立ち会って観察すべき。
