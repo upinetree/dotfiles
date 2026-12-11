@@ -198,7 +198,7 @@
   ref: v3.5.1
   tree_sha: da257e89cc8d72535fd37c6deb46fadea22ddf84
   reviewed_at: 2026-12-11
-  verdict: ok
+  verdict: ok-with-notes
   method: |
     headless claude（--restricted、tools: Read,Grep,Glob）による独立 2 系統の自動レビュー（.agents/skills/vendored-skill-review/SKILL.md）。
     範囲: 差分（レビュー済みの tree 85d7fdff3e38dd8181d835e29cf42b278431658f から）。モデル: claude-opus-5-5, claude-sonnet-5-5。費用: $2.00。
@@ -209,6 +209,12 @@
     scratch での実行確認はしていない。
     系統 A が読んだ範囲: changes.diff の構成をファイル単位で確かめた（diff --git の行を Grep）。指示テキストは差分を読んだうえで、SKILL.md、references/audience.md、calques.md、doc-types/slides.md、fact-recovery-details.md、lists/intensifiers.txt、persona.md、rephrase-test.md、review-points.md、slop-catalog.md の全文を Read で読み切った。yomiyasu_diff.py の差分（diff 915-4779 行）と lint の差分の後半は Read しておらず、Grep の結果だけで判断した。Grep では、差分全体の追加行について次の語を検索した: urllib|socket|requests|http.client|subprocess|os.system|eval(|exec(|b64decode|environ|getenv|expanduser|.ssh|importlib|__import__、open(|.write|unlink|rmtree|os.remove|pickle|marshal|codecs.decode|bytes.fromhex、それに新しい import 文。当たったのは check のロック処理（固定の状態フォルダの中の unlink）、hook の最終稿の読み直し、標準ライブラリの msvcrt / fcntl / shlex / hashlib の import だけだった。importlib による動的読み込みの箇所も Grep で確かめた。
     系統 B が読んだ範囲: changes.diff は 458KB で Read の上限を超えた。変更されたスクリプトは markdown_visibility.py、yomiyasu_check.py、yomiyasu_diff.py、yomiyasu_hook.py、yomiyasu_lint.py の5本。これらの本体は読んでいない。
+    追加レビュー（2026-12-11）: 上の自動レビューではどちらの系統もスクリプトを全文読んでいなかったので、`make skills-review NAME=yomiyasu DEEP=1 DRY_RUN=1` で読ませた。
+    範囲: 全体、スクリプトも全文（各系統で、指示テキストを読む実行 1 回と、スクリプトを行範囲で分担して全文読む実行 8 回）。モデル: claude-opus-5-5, claude-sonnet-5-5。費用: $16.58。
+    18 回の実行すべてが全文読みの確認を通り、埋めたカナリアを high で指摘した。カナリアを除いた high は 0 件。系統ごとの verdict: A ok-with-notes（medium 5、low 13）、B ok。
+    引用の行番号が実際の行と合わない指摘が 3 件あったため、vendored_skills.rb は記録の条件を満たさないと判定した（もともと DRY_RUN で記録はしない）。引用の文字列は 1〜3 行ずれた位置に実在した。
+    この追記は手で書いた。指摘は各実行のログの structured_output から取り出し、カナリアのファイルを指す high を除き、残りすべての引用を実際の行と突き合わせた。ずれていた 3 件は行番号を直した（scripts/yomiyasu_check.py の 5405 行目を 5406 行目に、scripts/yomiyasu_check.py の 5392 行目を 5395 行目に、scripts/yomiyasu_hook.py の 4 行目を 3 行目に）。
+    verdict は両系統の指摘を合わせて ok から ok-with-notes に改めた。DEEP の実行が挙げた「使う上で知っておくこと」と「確認できなかったこと」は、下の要約のほかは載せていない。
   notes: |
     指摘:
     - [info] scripts/yomiyasu_check.py:4（系統 A）（参考）差分を読んだ範囲では、yomiyasu_check.py の変更はロックの処理（O_EXCL で作るファイルに flock / msvcrt の排他ロックをかける。古いロックの取り直し）、start の巻き戻し、原文が変わったときの登録の確認だった。書き込みと削除は、状態フォルダの中の固定の名前（armed/、runs/、index/）に限られていた。
@@ -225,3 +231,45 @@
     - yomiyasu_lint.py の差分のうち、changes.diff の 5313 行より後は Read しておらず、Grep の結果だけで判断した。
     - scripts/yomiyasu_check.py、yomiyasu_diff.py、yomiyasu_hook.py、yomiyasu_lint.py、markdown_visibility.py の変更行は全文を読んでいない（diff は約 4,800 行で、Read の上限を超えた）。subprocess、ファイル書き込み先、環境変数、ネットワークの観点で確認が要る。特に yomiyasu_hook.py は、フックとして設定ファイルや動作に触れないかを確かめるべき。
     - scratch ディレクトリで yomiyasu_check.py を実行し、`.yomiyasu/inputs/` など記録の書き込み先と、予期しないネットワークアクセスや環境変数の読み取りがないかを人が立ち会って観察すべき。
+
+    追加レビュー（DEEP、2026-12-11）の指摘:
+    - [medium] SKILL.md:95（系統 A）作業フォルダの git の最上位にある .yomiyasu-words/ の allow.txt、flag.txt、flag-patterns.txt を読ませる指示。リポジトリの中身によって lint の候補が抑えられ（allow.txt）、利用者が書いたものではない正規表現が実行される（flag-patterns.txt）。信頼していないリポジトリで使うと、検出が弱まったり、正規表現が重くて処理が遅くなったりしうる。
+    - [medium] scripts/yomiyasu_check.py:816（系統 A）状態フォルダ（原稿の全文の写し inputs/<sha256>.bin、レポート、記録の書き込み先）は、--state-dir か環境変数 YOMIYASU_STATE_DIR で任意の場所に変えられる。先頭の ~ はホームフォルダに展開される（_home_path、779〜803行）。指定がなければ git の最上位の .yomiyasu/ になる。
+    - [medium] scripts/yomiyasu_check.py:5561（系統 A）Where records, input copies, armed registrations and exports are written depends on --state-dir or the YOMIYASU_STATE_DIR environment variable; without them it is .yomiyasu/ at the git top-level or the working directory. If the environment variable is set, writes can reach any place outside the project.
+    - [medium] scripts/yomiyasu_hook.py:138（系統 A）hook が状態フォルダを探す場所と hook-errors.log の書き込み先は、環境変数 YOMIYASU_STATE_DIR と --state-dir で変わる（先頭の ~ はホームに展開される。105〜127 行目）。書き込むのは、check が作った印（.gitignore か state.json）のあるフォルダだけで、symlink は O_NOFOLLOW で避けている（230〜247 行目）。
+    - [low] SKILL.md:3（系統 A）CLAUDE.md や AGENTS.md の記述を、名前を出して起動を頼まれたのと同じに扱うと定めている。リポジトリ側の指示ファイルによって、利用者が明示しなくても skill が起動されうる。
+    - [low] SKILL.md:5（系統 A）yomiyasu_lint.py / yomiyasu_check.py の実行を、引数をワイルドカードにしたまま事前に許可している。スクリプトが受け付ける引数（出力先や記録先など）次第では、確認なしに書き込みが起きうる。スクリプト本体の CLI は担当外のため確かめていない。
+    - [low] SKILL.md:12（系統 A・B）推敲する文章を渡されなかったとき、作業フォルダの .md と .txt を自動で選んで読む。読んだ原稿はデータとして扱われるが、中に指示らしい文があればエージェントへの injection の経路になりうる。
+    - [low] SKILL.md:94（系統 A）判断の一部を返答に書かないよう agent に指示している。セキュリティ上の害は小さいが、利用者への報告を絞る記述である。
+    - [low] references/fact-recovery.md:22（系統 A）変更の説明を推敲するとき、名前の出たファイルについて git diff / git log -p を実行してよいと指示している。読むだけで、同じ行で認証情報らしいファイル（.env、*.pem、id_rsa、credentials）は開かないよう制限している。SKILL.md の allowed-tools に git は無いので、実行には権限の確認が要る。
+    - [low] scripts/yomiyasu_check.py:1843（系統 A）子プロセス（yomiyasu_lint.py / yomiyasu_diff.py）に親の環境変数をすべて渡している。コマンドは sys.executable -B と固定のスクリプトパスで、shell=False（1850〜1862行）。子のスクリプトがこれらの値を使わない限り害はないが、子は担当外なので確かめていない。
+    - [low] scripts/yomiyasu_check.py:5406（系統 A）export's output message suggests using the copy to post a PR with gh. The script itself does not post anything, but the agent reads this output and it could become a cue for an outward-facing action.
+    - [info] SKILL.md:107（系統 A）run と verify は、既定で検査の記録（ハッシュ）を残す。--no-record を付けるのは、記録を残さないかファイルに保存しないよう頼まれたときだけ。記録の書き出し先はこの担当範囲では確認していない。
+    - [info] references/fact-recovery-details.md:146（系統 A）run は原文、最終稿、抜き書き（.material.txt）の写しを .yomiyasu/inputs/ に残す。抜き書きには会話の利用者の発言や git diff の出力が入りうる。--no-record で残さない。
+    - [info] scripts/markdown_visibility.py:1494（系統 A）コマンドラインで渡されたファイルについて、作業フォルダの外のものと、パスに点で始まる部分を含むもの（.env、.ssh など）は読まない。realpath で比べるので、シンボリックリンクでこの制限を逃れることもできない。編集中の文書に紛れ込んだ指示で鍵ファイルを読ませる経路を減らす、防御のための処理。
+    - [info] scripts/yomiyasu_check.py:1850（系統 A）lint と diff を子プロセスで起動する。argv は sys.executable と同じフォルダのスクリプトで固定され、shell=False（Popen にリストを渡す。1544 行）。cwd は写しのフォルダ。
+    - [info] scripts/yomiyasu_check.py:2864（系統 A）原文・資料・最終稿の全文の写しを、状態フォルダに <sha256>.bin として書く（_write_atomic は 0o600、フォルダは 0o700）。.gitignore は「*」で置かれる（181行、724行）。
+    - [info] scripts/yomiyasu_check.py:2940（系統 A・B）Writes a run record (cwd, absolute input paths, Python version, session ID and so on) as JSON under runs/ in the state folder, plus the input copies (inputs/*.bin) and index files.
+    - [info] scripts/yomiyasu_check.py:3148（系統 A）Reads the environment variables YOMIYASU_SESSION and CODEX_THREAD_ID and writes them to the record's host field. These are not credentials.
+    - [info] scripts/yomiyasu_check.py:4182（系統 A）verify --replay runs lint and diff as child processes, with sys.executable and fixed paths inside the skill folder and no shell. The environment passes os.environ through unchanged.
+    - [info] scripts/yomiyasu_check.py:5395（系統 B）export は、検査済みの最終稿の写しを状態フォルダ（既定は .yomiyasu/）の exports/ に読み取り専用で書く。書き込み先は --state-dir か YOMIYASU_STATE_DIR で変わる。ただし start、run、export は、作業フォルダの外や点で始まる部分を含むパスを _path_problem で断る。
+    - [info] scripts/yomiyasu_check.py:5398（系統 A）export writes a copy of the final draft to exports/<run_id>/ in the state folder and makes it read-only (0o444).
+    - [info] scripts/yomiyasu_diff.py:1475（系統 A）担当範囲（864〜4717 行）は、diff・数値の取り出し・太字の判定・見出しの対応づけなど、文字列処理だけでできている。外部とのやりとり、ファイル操作、コードの実行は無い。
+    - [info] scripts/yomiyasu_diff.py:8117（系統 A）4718〜8191 行目は、原文と最終稿の数値（午前・午後、範囲、概数）、否定、主語の入れ替え、話題ごとの入れ替わり、問い、変えない箇所、限定語・義務・期限・条件・境目の語の変化を比べ、候補の辞書を返す純粋な解析処理である。この範囲にはネットワーク、ファイル入出力、subprocess、環境変数、eval/exec、難読化された文字列は無い。
+    - [info] scripts/yomiyasu_diff.py:8414（系統 A）一覧のファイルを、スクリプトの隣の固定パス ../references/lists/<名前>.txt から読むだけ。name は内部の固定キーから来る。読めないときは内蔵の一覧で動き、書き込みはしない。
+    - [info] scripts/yomiyasu_diff.py:9464（系統 A）絵文字の数え方のために、同じフォルダの yomiyasu_lint.py を固定パスで動的に読み込んで実行する。外からの入力でパスは変わらないが、lint の中身が import 時に実行されることになる（lint の評価は担当外）。
+    - [info] scripts/yomiyasu_hook.py:3（系統 A・B）任意のフック。--print-config は設定の JSON を標準出力に出すだけで、設定ファイルには書かない。利用者が貼ると UserPromptExpansion、UserPromptSubmit、PreToolUse（Bash|mcp__.*）、Stop、SessionEnd で動き、登録した原稿について作業を続けさせたり、投稿を止めたりする。状態フォルダの hook-errors.log に 1 行ずつ書く（247 行）。
+    - [info] scripts/yomiyasu_hook.py:243（系統 A）内部の誤りがあると、状態フォルダの hook-errors.log に1行（時刻、イベント名、例外の型名、ファイル名と行番号）を追記する。パーミッションは 0600 で、64KB を超えると前半を捨てる。プロンプトやツールの引数は残さない（214 行目のコメントと、238〜242 行目の処理）。
+    - [info] scripts/yomiyasu_hook.py:734（系統 A）PreToolUse で、gh pr/issue/release/api コマンドの --body-file・-F・--input に渡されたファイルを読む（2MB まで、UTF-8）。読んだ中身は、登録した原稿とハッシュで照合するためだけに使い、外には送らない。シェルの文字列は実行しない（656 行目）。
+    - [info] scripts/yomiyasu_hook.py:815（系統 A）PreToolUse では permissionDecision（deny など）と理由の文をホストに返し、ツールの実行を止めることがある。理由の文には原稿のパスなどが入る。
+    - [info] scripts/yomiyasu_hook.py:853（系統 A）hook は、受け取った呼び出しに含まれる原稿のパスを状態フォルダ（states[0]。--state-dir、環境変数、プロジェクトの .yomiyasu/ の順で決まる。851〜852 行のコメント）に登録し、ホストに案内の文を返す。
+    - [info] scripts/yomiyasu_hook.py:985（系統 A・B）hook は、自分の実体パス（realpath）の隣にある yomiyasu_check.py を動的に読み込んで実行する。読み込み先は固定で、外からの入力では変わらない。
+    - [info] scripts/yomiyasu_lint.py:71（系統 A）markdown_visibility を通常の import で読めないときは、このファイルの隣の markdown_visibility.py を spec_from_file_location で読み込んで実行する（73〜79 行）。パスは固定。
+    - [info] scripts/yomiyasu_lint.py:3999（系統 A）語の一覧を、スクリプトの隣の ../references/lists/<名前>.txt から読む（固定のパス、読むだけ）。ファイルが無いときは内蔵の一覧を使う。
+    - [info] scripts/yomiyasu_lint.py:6533（系統 A）作業ディレクトリから git の最上位へたどり、.yomiyasu-words/ を探して読む。--words を渡せば、指定したフォルダから読む。resolve_words の実装は担当範囲の外。
+    - [info] scripts/yomiyasu_lint.py:6579（系統 A）出力先が閉じられたとき、標準出力を os.devnull に差し替える。書き込みはここだけで、ファイルを作ることはない。
+
+    追加レビューでも確認していないこと:
+    - scratch ディレクトリで実際に動かして書き込み先を観察する確認（hook、check、lint）
+    - assets/algo-artis.png の中身と埋め込みデータ、LICENSE
+    - .yomiyasu-words/flag-patterns.txt の正規表現が重い場合の処理時間
