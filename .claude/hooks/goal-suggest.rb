@@ -73,7 +73,7 @@ module GoalSuggest
   def prompts_since_last_injection(transcript_path)
     return nil unless transcript_path && File.file?(transcript_path)
     since = nil
-    File.foreach(transcript_path) do |line|
+    File.foreach(transcript_path, encoding: Encoding::UTF_8) do |line|
       next unless line.include?(MARKER) || line.include?('"type":"user"') || line.include?('"queued_command"')
       entry = begin
         JSON.parse(line)
@@ -147,7 +147,9 @@ module GoalSuggest
   end
 
   def run(stdin)
-    input = JSON.parse(stdin)
+    # LANG の無い環境では既定が US-ASCII になり、日本語を読むと例外で黙って落ちる。Desktop のセッションから
+    # 呼ばれた hook がこれに当たっていた（2026-12）。transcript の読み込みも同じ理由で UTF-8 を指定している
+    input = JSON.parse(stdin.dup.force_encoding(Encoding::UTF_8).scrub)
     return nil unless trigger?(input)
     return nil unless cooled_down?(input["transcript_path"])
     event = input["hook_event_name"]

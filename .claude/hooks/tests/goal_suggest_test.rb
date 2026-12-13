@@ -89,6 +89,14 @@ class GoalSuggestTest < Minitest::Test
     assert run_hook(prompt_input("go", transcript: path), env: env), "two human prompts behind reminders"
   end
 
+  def test_works_without_a_utf8_locale
+    no_locale = {"LANG" => nil, "LC_ALL" => nil, "LC_CTYPE" => nil}
+    path = transcript([user_line("最初の依頼"), user_line("日本語の発言")])
+    assert run_hook(prompt_input("続けて", transcript: path), env: no_locale)
+    path = transcript([user_line("最初の依頼"), injection_line, user_line("日本語の発言")])
+    assert_nil run_hook(prompt_input("続けて", transcript: path), env: no_locale), "the injection in a Japanese transcript must still be seen"
+  end
+
   def test_fires_after_exit_plan_mode_only
     assert run_hook({hook_event_name: "PostToolUse", tool_name: "ExitPlanMode"})
     assert_nil run_hook({hook_event_name: "PostToolUse", tool_name: "Bash"})
