@@ -115,6 +115,10 @@
           {
             "type": "command",
             "command": "bash \"$HOME/.claude/hooks/report-session-trigger.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/ruby\" \"$HOME/.claude/hooks/goal-suggest.rb\""
           }
         ]
       }
@@ -157,6 +161,15 @@
           {
             "type": "command",
             "command": "bash \"$HOME/.claude/hooks/report-session-commit-trigger.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/ruby\" \"$HOME/.claude/hooks/goal-suggest.rb\""
           }
         ]
       },
