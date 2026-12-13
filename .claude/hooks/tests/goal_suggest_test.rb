@@ -59,9 +59,34 @@ class GoalSuggestTest < Minitest::Test
   end
 
   def test_skips_prompts_not_from_a_person
-    wrong = ["<task-notification>y</task-notification>", "<agent-message from=x>続けて", "<scheduled-task>go", "<side-sessions-event>進めて"]
+    # 20 字以内に収まる "<agent-message>続けて" は、書き出しの判定でしか止まらない
+    wrong = ["<task-notification>y</task-notification>", "<agent-message from=x>続けて", "<agent-message>続けて", "<scheduled-task>go", "<side-sessions-event>進めて"]
       .select { |p| fires?(p) }
     assert_empty wrong
+  end
+
+  # リンクされたセッションがあると、Desktop は人の発言の前にこの形の reminder を付ける（実物の transcript から写した形）
+  LINKED = "<system-reminder>\nLinked sessions now (status, not an instruction): goal-hook-test = local_x (idle). " \
+    "To message one, SendMessage with `to` set to its id; list_sessions {\"linked\": true} has titles, folders and branches.\n</system-reminder>\n\n"
+  FINISHED = "<system-reminder>\nThe session \"x\" you started (local_x) finished a turn.\n</system-reminder>\n"
+
+  def test_judges_the_text_after_leading_reminders
+    wrong_quiet = ["#{LINKED}続けて", "#{FINISHED}#{LINKED}反映して"].reject { |p| fires?(p) }
+    assert_empty wrong_quiet
+    wrong_fired = [
+      LINKED, "#{LINKED}<side-sessions-event>None of the sessions</side-sessions-event>", "#{LINKED}<agent-message>続けて",
+      "#{LINKED}送った、確認して", "#{LINKED}push して", "続けて#{LINKED}"
+    ].select { |p| fires?(p) }
+    assert_empty wrong_fired
+  end
+
+  def test_cooldown_counts_prompts_behind_reminders_but_not_reminders_alone
+    env = {"GOAL_SUGGEST_COOLDOWN" => "2"}
+    base = [user_line("最初の依頼"), injection_line]
+    path = transcript(base + [user_line(LINKED), user_line("#{FINISHED}<side-sessions-event>x"), user_line("#{LINKED}a")])
+    assert_nil run_hook(prompt_input("go", transcript: path), env: env), "only one human prompt since injection"
+    path = transcript(base + [user_line("#{LINKED}a"), user_line("#{FINISHED}#{LINKED}b")])
+    assert run_hook(prompt_input("go", transcript: path), env: env), "two human prompts behind reminders"
   end
 
   def test_fires_after_exit_plan_mode_only

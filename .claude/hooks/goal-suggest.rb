@@ -45,17 +45,27 @@ module GoalSuggest
   # 外向きの操作への返事は、作業の続きでなく締めなので拾わない
   OUTWARD = /push|PR|プルリク|コミット|commit|マージ|merge|投稿|送信|送って|ready|リリース|デプロイ|deploy/i
 
+  # Desktop は、リンクされたセッションがあると人の発言の前に状態の system-reminder（200 字を超える）を付ける。
+  # 2026-12 にサブセッションの「続けて」で確認した。付いたままだと短い促しにも人の発言にも見えない
+  LEADING_REMINDER = %r{\A\s*<system-reminder>.*?</system-reminder>}m
+
   module_function
 
+  def strip_leading_reminders(text)
+    text = text.to_s
+    text = text.sub(LEADING_REMINDER, "") while LEADING_REMINDER.match?(text)
+    text
+  end
+
   def go_ahead?(prompt)
-    text = prompt.to_s.strip.sub(/[。．.！!〜～w]+\z/, "")
+    text = strip_leading_reminders(prompt).strip.sub(/[。．.！!〜～w]+\z/, "")
     return false if text.empty? || text.length > MAX_PROMPT_CHARS
     return false if text.end_with?("?", "？") || OUTWARD.match?(text)
     WHOLE.match?(text) || TAIL.match?(text)
   end
 
   def human_origin?(prompt)
-    head = prompt.to_s.lstrip
+    head = strip_leading_reminders(prompt).lstrip
     NON_HUMAN_PREFIXES.none? { |p| head.start_with?(p) }
   end
 
@@ -93,7 +103,7 @@ module GoalSuggest
       content = content.filter_map { |c| c["text"] if c.is_a?(Hash) && c["type"] == "text" }.join
     end
     return false unless content.is_a?(String)
-    text = content.lstrip
+    text = strip_leading_reminders(content).lstrip
     !text.empty? && TRANSCRIPT_NON_HUMAN_PREFIXES.none? { |p| text.start_with?(p) }
   end
 
