@@ -91,6 +91,8 @@ listup_dotfiles() {
     ".claude/CLAUDE.md:~/.codex/AGENTS.md"
     # hooks.json のコマンドは $HOME/.claude/hooks/ を参照するので hooks スクリプト自体の codex 向け link は不要
     ".codex/hooks.json:~/.codex/hooks.json"
+    # このリポジトリ自身の git hook。グローバルの core.hooksPath にすると、ほかのリポジトリの hook を無効にする
+    "git-hooks/commit-msg:~/.dotfiles/.git/hooks/commit-msg"
   )
 
   if [ "$PLATFORM" = "osx" ]; then
