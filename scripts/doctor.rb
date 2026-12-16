@@ -17,6 +17,7 @@ class Doctor
   def run
     check_links
     check_hooks
+    check_git_hooks
     check_vendored_skills
     puts "診断完了: #{@failures} 件の問題"
     @failures.zero?
@@ -68,6 +69,18 @@ class Doctor
     report(false, "vendored skill 診断: #{e.message}")
   end
 
+  # 写しなので、元を変えた後に make link を忘れると古いまま動く
+  def check_git_hooks
+    source = File.join(@root, "git-hooks/company-info")
+    %w[commit-msg pre-push].each do |name|
+      path = File.join(@home, ".dotfiles/.git/hooks", name)
+      same = File.file?(path) && !File.symlink?(path) && File.executable?(path) && File.read(path) == File.read(source)
+      report(same, "git hook #{path}#{" が無いか、git-hooks/company-info と違います (make link を確認)" unless same}")
+    end
+  rescue SystemCallError => e
+    report(false, "git hook 診断: #{e.message}")
+  end
+
   def check_hooks
     [".claude/settings.json", ".codex/hooks.json"].each do |relative|
       path = File.join(@home, relative)
@@ -94,7 +107,7 @@ class Doctor
     runtime = expand_home(runtime.to_s)
     script = expand_home(script.to_s)
     unless %w[ruby bash sh].include?(File.basename(runtime)) && script.start_with?("/") &&
-        [runtime, script, *arguments].none? { |word| word.match?(/[\$`|;&<>\n]/) }
+        [runtime, script, *arguments].none? { |word| word.match?(/[$`|;&<>\n]/) }
       report(false, "#{label}: 自動診断に未対応の command 形式です。Ruby / Bash / sh の直接呼び出しを指定してください")
       return
     end
@@ -102,7 +115,7 @@ class Doctor
       probe = (File.basename(runtime) == "ruby") ? ["--version"] : ["-c", "exit 0"]
       output, error, status = Open3.capture3(runtime, *probe)
       @runtimes[runtime] = status.success?
-      report(status.success?, "runtime #{runtime}#{status.success? ? "" : ": #{error.strip} #{output.strip}"}")
+      report(status.success?, "runtime #{runtime}#{": #{error.strip} #{output.strip}" unless status.success?}")
     end
     report(File.file?(script) && File.readable?(script), "#{label}: script #{script}")
   rescue SystemCallError, ArgumentError => e

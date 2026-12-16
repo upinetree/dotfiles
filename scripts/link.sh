@@ -15,6 +15,7 @@ run() {
   make_base_dirs
   unlink_all
   link_all
+  install_git_hooks
 }
 
 make_base_dirs() {
@@ -63,6 +64,34 @@ link_all() {
   done
 }
 
+# このリポジトリ自身の git hook。symlink でなく写しを置く理由は git-hooks/company-info にある。
+# グローバルの core.hooksPath にしないのは、ほかのリポジトリの hook を無効にするため
+install_git_hooks() {
+  local src=git-hooks/company-info
+  local dst
+  local failed=0
+  for name in commit-msg pre-push; do
+    dst="$HOME/.dotfiles/.git/hooks/$name"
+    if [ ! -L "$dst" ] && cmp -s "$src" "$dst" && [ -x "$dst" ]; then
+      continue
+    fi
+    mkdir -p "$(dirname "$dst")"
+    # 写しができてから置き換える。途中で失敗しても、今ある hook を外さない
+    log "cp $src $dst"
+    if ! cp -p "$src" "$dst.new"; then
+      log error "$dst を更新できませんでした"
+      failed=1
+      continue
+    fi
+    # 自分の古い写しは残さず上書きする。ほかの人が置いた hook なら退避する
+    if [ -L "$dst" ] || ! grep -q company_info_judge "$dst" 2>/dev/null; then
+      remove_dst "$dst"
+    fi
+    mv "$dst.new" "$dst" || failed=1
+  done
+  return "$failed"
+}
+
 listup_dotfiles() {
   # src (repo root):dst
   DOTFILE_PAIRS=(
@@ -91,8 +120,6 @@ listup_dotfiles() {
     ".claude/CLAUDE.md:~/.codex/AGENTS.md"
     # hooks.json のコマンドは $HOME/.claude/hooks/ を参照するので hooks スクリプト自体の codex 向け link は不要
     ".codex/hooks.json:~/.codex/hooks.json"
-    # このリポジトリ自身の git hook。グローバルの core.hooksPath にすると、ほかのリポジトリの hook を無効にする
-    "git-hooks/commit-msg:~/.dotfiles/.git/hooks/commit-msg"
   )
 
   if [ "$PLATFORM" = "osx" ]; then

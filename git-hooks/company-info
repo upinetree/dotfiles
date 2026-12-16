@@ -1,0 +1,16 @@
+#!/bin/sh
+# この公開リポジトリへのコミットと push に、勤務先の情報が入っていないかを LLM に判定させる
+# （scripts/company_info_judge.rb）。make link が .git/hooks の commit-msg と pre-push に写す。
+#
+# symlink にしないのは、このファイルの無いブランチに切り替えるとリンク切れになり、git が hook は無いものと
+# みなして黙って通すため。判定の本体が無いブランチでは止める。
+
+# 仕事用リポジトリの無いマシンには、漏れて困る情報が無い。claude も無いかもしれないので何も起動しない
+[ -d "$HOME/.dotfiles-for-work" ] || exit 0
+
+judge="$HOME/.dotfiles/scripts/company_info_judge.rb"
+if [ ! -f "$judge" ]; then
+  echo "company-info: $judge が無いので止めました。~/.dotfiles を master に戻すか、今のブランチを master に rebase してください" >&2
+  exit 1
+fi
+exec "$HOME/.dotfiles/.claude/hooks/ruby" "$judge" "$(basename "$0")" "$@"

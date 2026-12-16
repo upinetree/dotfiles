@@ -1,5 +1,0 @@
-#!/bin/sh
-# この公開リポジトリへのコミットに勤務先の情報が入っていないかを LLM に判定させる（scripts/company_info_judge.rb）。
-# 差分とメッセージを 1 回の判定で見られるよう、メッセージが書き終わっている commit-msg で呼ぶ。
-# .git/hooks/pre-commit は ~/.dotfiles-for-work の make link が張るので使わない。
-exec "$HOME/.dotfiles/.claude/hooks/ruby" "$HOME/.dotfiles/scripts/company_info_judge.rb" "$1"
