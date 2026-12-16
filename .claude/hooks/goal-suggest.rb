@@ -81,7 +81,7 @@ module GoalSuggest
         next
       end
       attachment = entry["attachment"]
-      if attachment.is_a?(Hash) && attachment["type"] == "hook_additional_context" && attachment["content"].to_s.include?(MARKER)
+      if attachment.is_a?(Hash) && attachment["type"] == "hook_additional_context" && injected_text(attachment).include?(MARKER)
         since = 0
       elsif since && human_prompt_entry?(entry)
         since += 1
@@ -89,6 +89,10 @@ module GoalSuggest
     end
     since
   end
+
+  # content は文字列の配列で記録される。配列のまま to_s すると、LANG の無い環境では日本語が \u63D0 の形に
+  # エスケープされて MARKER と一致せず、毎回「注入したことが無い」と判定してしまう
+  def injected_text(attachment) = Array(attachment["content"]).join("\n")
 
   # 作業中に送った発言は user 行でなく attachment の queued_command として残る（UserPromptSubmit は発火する）
   def human_prompt_entry?(entry)

@@ -17,6 +17,7 @@ class GoalSuggestTest < Minitest::Test
     out, err, status = Open3.capture3(env, RbConfig.ruby, HOOK, stdin_data: JSON.generate(input))
     assert status.success?, "hook exited #{status.exitstatus}"
     assert_empty err, "hook raised: #{err}"
+    out.force_encoding(Encoding::UTF_8)
     out.strip.empty? ? nil : JSON.parse(out)
   end
 
@@ -38,7 +39,9 @@ class GoalSuggestTest < Minitest::Test
     file.path
   end
 
-  def injection_line(content = MARKER)
+  # content は実物どおり配列にする。文字列で組むと、配列の to_s が LANG の無い環境で日本語を
+  # エスケープして目印を見失う不具合を見逃す（2026-12 に Desktop で cooldown が効いていなかった）
+  def injection_line(content = ["#{MARKER}\n本文"])
     JSON.generate(type: "attachment", attachment: {type: "hook_additional_context", content: content, hookEvent: "UserPromptSubmit"})
   end
 
