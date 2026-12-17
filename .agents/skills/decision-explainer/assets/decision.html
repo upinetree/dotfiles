@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!--
+見本: 案を切り替えて見比べ、論点ごとに決めるページ（架空の図書館の例）。
+借りるのは構造だけにし、題材・配色・文言はページごとに決める。原因と参考の段は省いてある。
+- 最初の画面: 案 × 条件の切り替え。結果は、案ごとの規則（rule）に同じ入力を順に流して作る
+- 決めること: 論点ごとに問いと推奨
+- 論点: 行が場面、列が案。推奨の列を目立たせ、推奨が変わる条件を添える
+- 未確認: 違っていたら何が変わるか、確かめ方
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>消えた連絡先の直し方</title>
+<meta name="claude:search" content="図書館の予約の連絡が一部の人に届かない問題の直し方を決めるための、架空の見本ページ。案と申込方法を切り替えて、連絡先が消えて戻る様子を比べられる。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1512);--ink:light-dark(#33241b,#f3e9e2);--sub:light-dark(#6b574a,#c4b1a5);--line:light-dark(#d3c2b6,#5c4a3f);
+--soft:light-dark(#f8ece3,#2a201b);--key:light-dark(#8a3b12,#ffb48a);--bad:light-dark(#a3203a,#ff9db0);--pick:light-dark(#dcefff,#173a55);
+/* 最初の絵の色は明暗で変えない */
+--g:#7a3410;--cink:#33241b;--cbad:#a3203a;--tab:#8fd0ff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.8 "Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+.band{padding:clamp(34px,5vw,64px) max(5vw,16px)}.in{max-width:1120px;margin-inline:auto}.alt{background:var(--soft)}
+h1,h2,h3{font-weight:900;line-height:1.35;text-wrap:balance;word-break:auto-phrase;margin:0 0 12px}
+h1{font-size:clamp(27px,4.6vw,44px)}h1 span{display:inline-block}h2{font-size:clamp(21px,3vw,29px)}
+p{margin:0 0 14px;max-width:44em}a{color:var(--key)}.small{font-size:14px}
+
+#hero{background:var(--g);color:#fff}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 28px;margin:20px 0}.ctl div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ctl span{font-weight:700;margin-right:6px}
+button{font:inherit;font-weight:700;min-height:44px;padding:4px 16px;border-radius:22px;border:2px solid #fff;background:transparent;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#fff;color:var(--cink)}button:focus-visible{outline:3px solid var(--tab);outline-offset:2px}
+.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.steps li{display:grid;gap:8px;align-content:start;text-align:center;font-size:14px;line-height:1.5}
+.when{font-weight:700;border-bottom:2px solid #fff;padding-bottom:6px}.steps b{display:block;font-size:15px}
+.came{background:rgba(255,255,255,.16);border-radius:10px;padding:8px}
+.card{background:#fff;color:var(--cink);border-top:10px solid var(--tab);border-radius:6px;padding:10px 8px}.card.no b{color:var(--cbad)}
+.out{background:#fff;color:var(--cink);border-radius:10px;padding:8px}.out.no{background:transparent;color:#fff;border:2px dashed #fff}
+#say{min-height:3.6em;margin:18px 0 0}
+
+.asks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ask{border:2px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}.ask h3,.ask p{margin:0;font-size:17px}.ask p{font-size:16px}
+.rec{background:var(--pick);border-radius:10px;padding:10px 12px}.ask .rec{margin-top:auto}.rec b{display:block;font-size:14px}
+.box{background:var(--pick);border-radius:14px;padding:16px 18px;margin-top:20px;max-width:50em}.box p:last-child{margin:0}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.6}
+th,td{border-bottom:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}thead th{border-bottom:2px solid currentColor}
+.on{background:var(--pick)}.ng{color:var(--bad);font-weight:700}
+@media(max-width:600px){.asks,.steps{grid-template-columns:minmax(0,1fr)}
+.steps li{grid-template-columns:repeat(3,minmax(0,1fr));align-content:stretch}.when{grid-column:1/-1;text-align:left}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack th,.stack td{border:0;padding:3px 8px}
+.stack td::before{content:attr(data-l);display:block;font-size:13px;color:var(--sub);font-weight:700}}
+</style>
+</head>
+<body>
+<header id="hero" class="band"><div class="in">
+<h1><span>一度消えた連絡先が戻らず、</span><span>予約の本が届いても知らせが来ない</span></h1>
+<p>窓口で連絡先を書き忘れると、台帳に残っていた連絡先まで消え、次に書いても戻りません。直し方を 2 つの論点で決めます。</p>
+<div class="ctl">
+<div role="group" aria-label="直し方"><span>直し方</span><button data-k="p" data-x="now">今のまま</button><button data-k="p" data-x="a">(a) だけ</button><button data-k="p" data-x="b">(a) と (b)</button></div>
+<div role="group" aria-label="申込方法"><span>申込方法</span><button data-k="o" data-x="desk">窓口</button><button data-k="o" data-x="web">Web</button></div>
+</div>
+<ol class="steps" id="steps"></ol>
+<p id="say" aria-live="polite"></p>
+<p class="small">4 回の並びは説明のための例です。</p>
+</div></header>
+
+<section class="band"><div class="in">
+<h2>決めるのは 2 つ。(a) を先に入れ、(b) は連絡を断る人の扱いを確かめてから</h2>
+<div class="asks">
+<div class="ask"><h3>論点 1. (b) も入れるか</h3><p>(a) は「違えば書き換える」、(b) は「書かれなかった連絡先は前の値を残す」。</p><p class="rec"><b>推奨</b>今は (a) だけ。(b) は保留。</p><a href="#q1">比べる</a></div>
+<div class="ask"><h3>論点 2. 知らせなかった数を記録するか</h3><p>今は何人に届いていないのか、分かりません。</p><p class="rec"><b>推奨</b>記録する。(b) の要否もこの数で決める。</p></div>
+</div></div></section>
+
+<section class="band alt" id="q1"><div class="in">
+<h2>論点 1：(b) は抜けを無くすが、連絡を断った人にも知らせ続ける</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>場面</th><th>今のまま</th><th class="on">(a) だけ（推奨）</th><th>(a) と (b)</th></tr></thead><tbody>
+<tr><th>書き忘れた直後</th><td data-l="今のまま" class="ng">消える</td><td data-l="(a) だけ（推奨）" class="on">消える</td><td data-l="(a) と (b)">残る</td></tr>
+<tr><th>次に書いたとき</th><td data-l="今のまま" class="ng">窓口では戻らない</td><td data-l="(a) だけ（推奨）" class="on">戻る</td><td data-l="(a) と (b)">消えていない</td></tr>
+<tr><th>連絡を断ったとき</th><td data-l="今のまま">消える</td><td data-l="(a) だけ（推奨）" class="on">消える</td><td data-l="(a) と (b)" class="ng">残り、知らせ続ける</td></tr>
+</tbody></table></div>
+<div class="box"><p><b>推奨：今は (a) だけを入れる。</b>戻らない問題は (a) で直ります。書き忘れてから次に書くまでの抜けは残り、その数はまだ分かりません。</p>
+<p><b>(b) を足してよくなる条件：</b>連絡を断る人を別の欄で見分けられ、かつ論点 2 の記録で、無視できない数が抜けているとき。</p></div>
+</div></section>
+
+<section class="band"><div class="in">
+<h2>まだ確かめていないことが 2 つある</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>確かめること</th><th>違っていたら</th><th>確かめ方</th></tr></thead><tbody>
+<tr><th>知らせが来ない人の台帳に、本当に連絡先が無いか</th><td data-l="違っていたら">原因が別にあり、どちらの案でも直らない</td><td data-l="確かめ方">該当する人の台帳を見る</td></tr>
+<tr><th>連絡を断る人がいるか</th><td data-l="違っていたら">いなければ、(b) を止める理由が無くなる</td><td data-l="確かめ方">窓口の担当に聞く</td></tr>
+</tbody></table></div>
+</div></section>
+
+<script>{
+const $=i=>document.getElementById(i),st={p:'now',o:'desk'};
+// null は欄ごと無い、'' は空欄で届いた
+const rule={now:(s,n)=>n===null?null:s===null?s:n, a:(s,n)=>n, b:(s,n)=>n||s};
+const say={
+now:{desk:'2 回目に連絡先が消え、3 回目からは書いているのに戻りません。',web:'2 回目は消えますが、3 回目に戻ります。Web は空欄で届くので「変わった」と判定されます。'},
+a:{desk:'2 回目は消えますが、次に書いた 3 回目で戻ります。',web:'今と同じ動きです。'},
+b:{desk:'連絡先は一度も消えません。ただし、連絡を断った人の分も残ります。',web:'空欄を除いて足し合わせれば、一度も消えません。'}};
+const draw=()=>{
+let s='x';
+$('steps').innerHTML=[1,0,1,1].map((ok,i)=>{
+const n=ok?'x':st.o==='web'?'':null;
+if(i)s=rule[st.p](s,n);
+return `<li><span class="when">${i+1} 回目</span><div class="came">申込書の連絡先<b>${ok?'ある':n===''?'空欄':'欄が無い'}</b></div><div class="card${s?'':' no'}">台帳<b>${s?'連絡先あり':'連絡先なし'}</b></div><div class="out${s?'':' no'}">知らせ<b>${s?'届く':'届かない'}</b></div></li>`}).join('');
+$('say').textContent=say[st.p][st.o];
+document.querySelectorAll('#hero button').forEach(b=>b.setAttribute('aria-pressed',st[b.dataset.k]===b.dataset.x));
+};
+$('hero').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st[b.dataset.k]=b.dataset.x;draw()}});
+draw();
+}</script>
+</body>
+</html>
