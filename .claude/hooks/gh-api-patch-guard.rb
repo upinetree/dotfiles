@@ -40,7 +40,10 @@
 #       repos/<o>/<r>/issues/<n>            issue の本文
 #       repos/<o>/<r>/pulls/<n>             PR の本文
 #       repos/<o>/<r>/issues/comments/<id>  issue・PR の会話のコメント
-#     body だけに限るのは、同じエンドポイントで state・base・assignees なども変えられるため
+#     body だけに限るのは、同じエンドポイントで state・base・assignees なども変えられるため。
+#     --input で渡すときは、scratchpad の中のファイルを絶対パスで渡し、その JSON のキーが body だけで、
+#     gh api がコマンド全体で唯一の呼び出しのときに限る。ほかの呼び出しが同じコマンドにあると、
+#     フックが読んだあと実行までにファイルが書き換わりうる
 #
 # 確認に回すもの:
 #   - POST・PUT・DELETE。settings.json の ask ルール（`Bash(gh api *-X DELETE*)` など）にも
@@ -54,7 +57,7 @@
 #   - gh api graphql の query をファイルで渡す形。読み取りのクエリで確認を通したあと、
 #     mutation に差し替えられる
 #   - --hostname と URL のエンドポイント。GitHub 以外のホストへ送れる
-#   - --input。中身を確かめられない
+#   - --input。上の条件に当たらなければ中身を確かめられない
 #   - gh api の引数の算術展開（$((...))）と、gh を xargs などから呼ぶ形・GH_HOST=x のような値を
 #     直書きした代入を前に置く形。実行される引数や送り先を文字列から読めない
 #
@@ -64,6 +67,11 @@
 #     その値は確認する人にも見えない。実際に出た確認は URL の ?ref= を引用符なしで書いたものばかりで、
 #     引用符で囲めばエージェントだけで片が付く（2026-11 には、当時エージェントの zsh で有効だった
 #     nomatch のせいで、承認した 6 回とも no matches found で実行されなかった）
+#   - 上の確認に回す gh api を、ほかのコマンド（パイプ・;・&&・ループ・置換の中も含む）とまとめた形。
+#     確認ダイアログには全体が出るので、人は送る中身を作る準備のスクリプトまで読まないと判断できない。
+#     2026-12-15〜16（UTC）の --input の確認は 8 件中 5 件が、本文を作る python と PATCH を 1 つにまとめた
+#     12〜25 行のコマンドで、2 か所への PATCH のうち理由に出たのは 1 つ目だけの回もあった。
+#     単独で出し直させれば、ダイアログには gh api の 1 行だけが出る
 #
 # 入力 : stdin に PreToolUse の JSON（.tool_input.command を使う）
 # 出力 : 確認に回すときは permissionDecision=ask、差し戻すときは deny を JSON で stdout。
@@ -107,9 +115,10 @@ def decide(decision, reason)
   exit 0
 end
 
-def ask(reason) = decide("ask", reason)
+# judge の中から判定を返す。コマンド全体の呼び出しを見終えてから、どれを返すかを決める
+def ask(reason) = throw(:verdict, ["ask", reason])
 
-def deny(reason) = decide("deny", reason)
+def deny(reason) = throw(:verdict, ["deny", reason])
 
 # gh api を含みうるかの粗い判定。含まなければ shfmt を起動せずに通す。引用符とバックスラッシュを
 # 落として g"h" api も拾い、行継続（g\<改行>h）を消した形でも見る。ファイル名の gh-api-... は数えない
@@ -238,7 +247,7 @@ def parse(words)
         file = val[1..] if FILE_FIELD_FLAGS.include?(flag) && val.to_s.start_with?("@")
         fields << {name: name, value: val.to_s, file: file}
       end
-      input = true if flag == "--input"
+      input = value if flag == "--input"
       hostname = value if flag == "--hostname"
     elsif BOOL_FLAGS.include?(flag) && value.nil?
       nil
@@ -274,8 +283,31 @@ def graphql_query(fields)
   queries[0][:value]
 end
 
-# 1 つのコマンド呼び出しを判定する。gh api でなければ何もせず、止めるときは ask か deny で終了する
-def judge(call)
+# コマンド全体が 1 つのコマンド呼び出しだけでできているか
+def alone?(ast, calls)
+  stmts = ast.fetch("Stmts", [])
+  calls.size == 1 && stmts.size == 1 && stmts[0].dig("Cmd", "Type") == "CallExpr" && !stmts[0]["Background"]
+end
+
+# --input のファイルが body だけを送る JSON なら nil、そうでなければ確認に回す理由を返す。
+# -F body=@<path> と同じく、読むのは scratchpad の中の普通のファイルだけにする
+def input_problem(path, alone)
+  return "ほかのコマンドと同じ実行なので、実行までにファイルが書き換わりうるとして中身を読んでいません" unless alone
+  return "フックが中身を読むのは、Claude Code の scratchpad の中のファイルを絶対パスで渡したときだけです" unless allowed_file?(path)
+  return "ファイルが大きすぎるので中身を読んでいません" if File.size(path) > 1_000_000
+
+  json = JSON.parse(File.read(path, encoding: "UTF-8"))
+  return "ファイルの中身が JSON のオブジェクトではありません" unless json.is_a?(Hash)
+  return nil if json.keys == ["body"]
+
+  json.empty? ? "ファイルの JSON にキーがありません" : "ファイルの JSON は #{json.keys.join(", ")} を送ります"
+rescue JSON::ParserError, SystemCallError, ArgumentError, EncodingError
+  "ファイルの中身を JSON として読めませんでした"
+end
+
+# 1 つのコマンド呼び出しを判定する。gh api でなければ何もせず、止めるときは ask か deny を throw する。
+# alone はコマンド全体がこの呼び出しだけでできているか
+def judge(call, alone)
   words = call.fetch("Args", []).map { |w| read_word(w) }
   idx = words.each_index.find { |i| gh_word?(words[i]) && api_like?(words[i + 1]) }
   return if idx.nil?
@@ -354,7 +386,12 @@ def judge(call)
     ask("PATCH #{req[:endpoint]} を実行してよいか確認してください。確認なしで通す PATCH は issue・PR の本文とコメントに限っています")
   end
   if req[:input]
-    ask("PATCH #{req[:endpoint]} に --input で渡す本文が、body 以外を変えないか確認してください。中身はコマンドから読めません")
+    # --input と一緒に渡したフィールドは、gh が URL のクエリ文字列に付ける
+    problem = req[:fields].any? ? "--input と一緒に -f / -F も渡しています" : input_problem(req[:input], alone)
+    return if problem.nil?
+
+    ask("PATCH #{req[:endpoint]} に --input #{req[:input]} で渡す本文が、body 以外を変えないか確認してください。#{problem}。" \
+        "確認なしで通すのは、body だけを持つ JSON ファイルを scratchpad に置いて絶対パスで渡し、その gh api を単独のコマンドで実行するときです")
   end
   names = req[:fields].map { |f| f[:name] }
   if names.empty?
@@ -363,6 +400,14 @@ def judge(call)
   unless names == ["body"]
     ask("PATCH #{req[:endpoint]} で #{names.join(", ")} を変えてよいか確認してください。" \
         "同じエンドポイントで state・assignees なども変えられるので、確認なしで通すのは body だけです")
+  end
+end
+
+# judge が返した [decision, reason]。止めないなら nil
+def verdict(call, alone)
+  catch(:verdict) do
+    judge(call, alone)
+    nil
   end
 end
 
@@ -376,11 +421,22 @@ if $PROGRAM_NAME == __FILE__
     begin
       ast = shfmt_ast(cmd)
     rescue Unreadable => e
-      ask("このコマンドの gh api が書き込みでないか、コマンドを読んで確認してください。" \
-          "実行される gh api をフックが見分けられません: #{e.message}")
+      decide("ask", "このコマンドの gh api が書き込みでないか、コマンドを読んで確認してください。" \
+                    "実行される gh api をフックが見分けられません: #{e.message}")
     end
-    each_call(ast) { |call| judge(call) }
-    exit 0
+    calls = []
+    each_call(ast) { |call| calls << call }
+    alone = alone?(ast, calls)
+    verdicts = calls.filter_map { |call| verdict(call, alone) }
+    exit 0 if verdicts.empty?
+
+    denied = verdicts.find { |decision, _| decision == "deny" }
+    decide(*denied) if denied
+    decide(*verdicts.first) if alone
+    decide("deny", "確認の要る gh api を、ほかのコマンドとまとめて実行しようとしたので止めました。まとめたままでは、" \
+                   "確認ダイアログで人がコマンド全体を読まないと判断できません。送るファイルを作る準備や結果の確かめは別のコマンドにし、" \
+                   "gh api だけを単独のコマンドで実行し直してください（出力の整形はパイプでなく --jq で）。" \
+                   "確認が要る理由: #{verdicts.map(&:last).join(" / ")}")
   rescue SystemExit
     raise
   rescue => e
@@ -390,7 +446,7 @@ if $PROGRAM_NAME == __FILE__
     rescue
       ""
     end
-    ask("gh api が書き込みでないか、コマンドを読んで確認してください。" \
-        "gh-api-patch-guard の判定がエラーで止まりました（フックの不具合）#{detail}")
+    decide("ask", "gh api が書き込みでないか、コマンドを読んで確認してください。" \
+                  "gh-api-patch-guard の判定がエラーで止まりました（フックの不具合）#{detail}")
   end
 end
