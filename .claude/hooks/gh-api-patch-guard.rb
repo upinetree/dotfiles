@@ -176,7 +176,8 @@ def read_word(word)
       unquoted << part["Value"]
     when "SglQuoted"
       dynamic = true if part["Dollar"]
-      text << part["Value"]
+      # shfmt は空の '' に Value を出さない
+      text << part["Value"].to_s
     when "DblQuoted"
       part.fetch("Parts", []).each do |inner|
         # 二重引用符の中のバックスラッシュは $ ` " \ 改行の前でだけ外れる

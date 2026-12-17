@@ -62,6 +62,9 @@ class GhApiPatchGuardTest < Minitest::Test
       %(brew install gh && gh auth status),
       %(ls -l ~/.claude/settings.json ~/.claude/hooks; gh api #{R}/issues/1),
       %(cat ~/.dotfiles/.claude/hooks/gh-api-patch-guard.rb; git diff),
+      # shfmt は空の '' に Value を出さないので、読み落とすと判定がエラーで止まっていた
+      %(gh api -X PATCH #{R}/issues/1 -f body=''),
+      %(ssh-keygen -y -P '' -f k >/dev/null; gh api #{R}/issues/1),
       # gh 自身が実行前にエラーにする（gh 2.103.3 で確かめた）。-R は api の前に置けない
       %(gh -R o/r api -X PATCH #{CLOSE})
     ])
