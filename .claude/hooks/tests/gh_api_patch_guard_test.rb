@@ -126,6 +126,21 @@ class GhApiPatchGuardTest < Minitest::Test
     ])
   end
 
+  # zsh は >! の次の語を書き先にするが、bash の構文木では引数に見える。フックの見た引数が gh に渡らない
+  def test_zsh_bang_redirect_denied
+    assert_all(:deny, [
+      %(gh api -X PATCH #{CLOSE} >! --help),
+      %(gh api #{R}/issues/1/comments -f body=x >! -XGET),
+      %(gh api #{R}/issues/1 >>! out),
+      %(gh api #{R}/issues/1 &>! out)
+    ])
+    assert_all(:pass, [
+      %(gh api #{R}/issues/1 >| out),
+      %(gh api #{R}/issues/1 > '!'),
+      %(echo hi >! out) # gh api の無いコマンドは見ない
+    ])
+  end
+
   # 変数展開・コマンド置換・$'...' を含む gh api は Claude Code が allow ルールで許可せず分類器に回すので、
   # フックは判定せずに通す。算術展開は allow ルールに一致して分類器を通らないので確認に回す
   def test_left_to_classifier

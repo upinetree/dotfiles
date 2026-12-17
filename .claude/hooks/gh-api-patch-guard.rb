@@ -66,6 +66,10 @@
 #     その値は確認する人にも見えない。実際に出た確認は URL の ?ref= を引用符なしで書いたものばかりで、
 #     引用符で囲めばエージェントだけで片が付く（2026-11 には、当時エージェントの zsh で有効だった
 #     nomatch のせいで、承認した 6 回とも no matches found で実行されなかった）
+#   - 引用符の外の ! だけを書き先にしたリダイレクト（>! x、>>! x、&>! x）を含むコマンド。bash の構文木では
+#     ! という名前のファイルへ書き、次の語を引数として読むが、zsh は >! を上書きの演算子として次の語を
+#     書き先にする。フックが見た引数（-XGET や --help）が gh に渡らず、GET と読んだものが POST で送られる。
+#     上書きは >| で書けば両方で同じに読める
 #   - 上の確認に回す gh api を、ほかのコマンド呼び出し（パイプ・;・&&・置換の中も含む）とまとめた形。
 #     確認ダイアログには全体が出るので、人は送る中身を作る準備のスクリプトまで読まないと判断できない。
 #     2026-12-15〜16（UTC）の --input の確認は 8 件中 5 件が、本文を作る python と PATCH を 1 つにまとめた
@@ -148,6 +152,23 @@ def shfmt_ast(cmd)
     next
   end
   raise Unreadable, "構文を読む shfmt が見つかりませんでした（brew install shfmt で入ります）"
+end
+
+# 書き先が引用符の外の ! だけのリダイレクトがあるか（冒頭のコメントの >!）
+def zsh_bang_redirect?(node)
+  case node
+  when Hash
+    if node.key?("Op") && node["Word"].is_a?(Hash)
+      parts = node["Word"].fetch("Parts", [])
+      return true if parts.size == 1 && parts[0]["Type"] == "Lit" && parts[0]["Value"] == "!"
+    end
+
+    node.each_value.any? { |v| zsh_bang_redirect?(v) }
+  when Array
+    node.any? { |v| zsh_bang_redirect?(v) }
+  else
+    false
+  end
 end
 
 def each_call(node, &block)
@@ -314,6 +335,10 @@ def judge(call)
     ask("gh api の前の代入 #{names} で、送り先や認証が変わっていないか確認してください（GH_HOST・GH_TOKEN などで変わります）。" \
         "LANG のように外して allow と照合される変数があり、分類器を通らないことがあります（値を $(...) で作る代入は分類器に任せています）")
   end
+  if @zsh_bang
+    deny(">! のように ! だけを書き先にしたリダイレクトは、zsh では次の語を書き先にし、フックの読む bash の構文では" \
+         "引数として読むので、gh に渡る引数がコマンドから読めません。実行しませんでした。上書きは >| で書いて実行し直してください")
+  end
   globbed = words.select { |w| w[:glob] }.map { |w| w[:text] }
   if globbed.any?
     deny("引用符の外の #{globbed.join(" ")} は、シェルがグロブ・ブレース展開で書き換えうるので実行しませんでした。" \
@@ -403,6 +428,7 @@ if $PROGRAM_NAME == __FILE__
     calls = []
     each_call(ast) { |call| calls << call }
     @combined = calls.size > 1
+    @zsh_bang = zsh_bang_redirect?(ast)
     calls.each { |call| judge(call) }
     exit 0
   rescue SystemExit
