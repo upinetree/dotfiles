@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!--
+  「直し方」の段に置く、クラスの参照関係の図の見本。題材は架空（hero.html と同じ、写真の差し替え）。
+  借りるのは構造: 列は入口・処理・データ、矢印は使う側から使われる側へ。新規と変更は札の文字と枠で、増えた参照とやめた参照は線で見分ける。
+  クラスを削除する PR では、箱を「やめた参照」と同じ色の破線で囲み、札に「削除」と書く。
+  変更していない PhotoViewer は、変更した CopyStore を使う側なので残してある。配色は PR ごとに決め直す。
+  ページ全体の決まり（検索用の meta など）は省いてあるので、公式ガイドに従って足す。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pr-explainer: 参照関係の図の見本</title>
+<style>
+/* 閲覧画面のテーマ（data-theme）、無ければ OS の設定に付いていく */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10151d);--ink:light-dark(#16202e,#e8edf5);--sub:light-dark(#4b586b,#a9b5c7);--line:light-dark(#8592a6,#6b7a92);
+--soft:light-dark(#dfe9fb,#1d2c47);--key:light-dark(#1f4e9e,#8fb8ff);--on-key:light-dark(#fff,#0d1a30);--gone:light-dark(#a5324f,#ff9db1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.8 "Hiragino Sans","Noto Sans JP",sans-serif}
+section{padding:clamp(32px,5vw,64px) max(5vw,16px)}
+section>*{max-width:1120px;margin-inline:auto}
+section>p{max-width:44em;margin:0 auto 14px max(0px,(100% - 1120px)/2)}
+h2{font-weight:900;font-size:clamp(20px,3vw,28px);line-height:1.35;margin-block:0 12px;text-wrap:balance}
+figure{margin-block:22px 0}
+figcaption{font-size:14px;color:var(--sub);margin-top:10px}
+
+/* 狭い画面では文字を縮めず、図の中だけを横に送る */
+.fig{overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:920px;height:auto}
+.fig text{fill:var(--ink);font-size:13px}
+.fig .col{fill:var(--sub)}
+.fig .name{font:700 15px ui-monospace,Menlo,monospace}
+.fig .box{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
+.fig .chg .box{stroke:var(--key);stroke-width:2.5}
+.fig .new .box{fill:var(--soft);stroke:var(--key);stroke-width:2.5}
+.fig .tag{fill:none;stroke:var(--line)}
+.fig .chg .tag,.fig .new .tag{fill:var(--key);stroke:var(--key)}
+.fig .chg .tagt,.fig .new .tagt{fill:var(--on-key);font-weight:700}
+.fig .ref{fill:none;stroke:var(--line);stroke-width:1.5}
+.fig .add{stroke:var(--key);stroke-width:3}.fig .addt{fill:var(--key);font-weight:700}
+.fig .del{stroke:var(--gone);stroke-width:2;stroke-dasharray:6 5}.fig .delt{fill:var(--gone);font-weight:700}
+.fig .m1{fill:var(--line)}.fig .m2{fill:var(--key)}.fig .m3{fill:var(--gone)}
+</style>
+</head>
+<body>
+
+<section>
+<h2>差し替えの手順を 1 つのクラスに集め、古い写しもそこで捨てる</h2>
+<p>これまでは受け口のクラスが写真を直接保存していて、配った写しには誰も触れていませんでした。間に <code>PhotoReplacer</code> を置き、保存と写しの片付けを続けて行います。</p>
+<figure>
+<div class="fig" tabindex="0" role="group" aria-label="参照関係の図（横に送れます）">
+<svg viewBox="0 0 920 410" role="img" aria-label="PhotosController は Photo を直接使うのをやめ、新しい PhotoReplacer を使う。PhotoReplacer は Photo に保存し、CopyStore の古い写しを捨てる。PhotoViewer が CopyStore を読む参照は変わらない">
+<defs>
+<marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path class="m1" d="M0 0L10 5L0 10z"/></marker>
+<marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path class="m2" d="M0 0L10 5L0 10z"/></marker>
+<marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path class="m3" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+
+<text class="col" x="20" y="20">入口</text><text class="col" x="350" y="20">処理</text><text class="col" x="680" y="20">データ</text>
+
+<path class="ref del" d="M130 100V62H790V98" marker-end="url(#m3)"/>
+<text class="delt" x="460" y="54" text-anchor="middle">やめた: 直接保存する</text>
+<path class="ref add" d="M240 145H348" marker-end="url(#m2)"/>
+<text class="addt" x="293" y="134" text-anchor="middle">差し替えを頼む</text>
+<path class="ref add" d="M570 145H678" marker-end="url(#m2)"/>
+<text class="addt" x="623" y="134" text-anchor="middle">保存する</text>
+<path class="ref add" d="M460 190V325H678" marker-end="url(#m2)"/>
+<text class="addt" x="568" y="314" text-anchor="middle">古い写しを捨てる</text>
+<path class="ref" d="M240 366H678" marker-end="url(#m1)"/>
+<text x="350" y="356" text-anchor="middle">写しを読む</text>
+
+<g class="chg"><rect class="box" x="20" y="100" width="220" height="90" rx="10"/><rect class="tag" x="34" y="112" width="40" height="20" rx="5"/><text class="tagt" x="54" y="127" text-anchor="middle">変更</text><text class="name" x="34" y="155">PhotosController</text><text x="34" y="177">差し替えの受け口</text></g>
+<g class="new"><rect class="box" x="350" y="100" width="220" height="90" rx="10"/><rect class="tag" x="364" y="112" width="40" height="20" rx="5"/><text class="tagt" x="384" y="127" text-anchor="middle">新規</text><text class="name" x="364" y="155">PhotoReplacer</text><text x="364" y="177">差し替えの手順をまとめる</text></g>
+<g><rect class="box" x="680" y="100" width="220" height="90" rx="10"/><rect class="tag" x="694" y="112" width="66" height="20" rx="5"/><text class="tagt" x="727" y="127" text-anchor="middle">変更なし</text><text class="name" x="694" y="155">Photo</text><text x="694" y="177">写真の情報を持つ</text></g>
+<g><rect class="box" x="20" y="300" width="220" height="90" rx="10"/><rect class="tag" x="34" y="312" width="66" height="20" rx="5"/><text class="tagt" x="67" y="327" text-anchor="middle">変更なし</text><text class="name" x="34" y="355">PhotoViewer</text><text x="34" y="377">写真を相手に返す</text></g>
+<g class="chg"><rect class="box" x="680" y="300" width="220" height="90" rx="10"/><rect class="tag" x="694" y="312" width="40" height="20" rx="5"/><text class="tagt" x="714" y="327" text-anchor="middle">変更</text><text class="name" x="694" y="355">CopyStore</text><text x="694" y="377">写しを捨てる操作が増えた</text></g>
+</svg>
+</div>
+<figcaption>矢印は、使う側から使われる側へ向く。太線はこの PR で増えた参照、破線はやめた参照、細線は前からある参照。</figcaption>
+</figure>
+</section>
+
+</body>
+</html>
