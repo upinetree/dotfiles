@@ -1,55 +1,46 @@
 <!DOCTYPE html>
 <!--
-  「全体のどこか」を示す地図の見本。題材は架空（hero.html と同じ、写真の差し替え）。
-  同じ地図を 2 通りに使う。
-    1. PR のページに置く: 扱う PR だけを塗り、「いまここ」を付ける
-    2. 全体を説明するページに置く: どれも同じ強さで描き、下に「どこまで入ると何ができるか」を続ける
-  借りるのは構造: 列は利用者から見た流れ、カードは PR、どちらも同じデータから描く。配色は PR ごとに決め直す。
+  全体を説明するページの見本。濃い地の部分がページの最初の画面になる。題材は架空（hero.html と同じ、写真の差し替え）。
+  借りるのは構造: 列は利用者から見た流れ、カードは PR。特定の PR は目立たせず、入ったものほど明るく見せる。
+  その下に「どこまで入ると、何ができるか」を同じデータから描く。配色は題材ごとに決め直す。
   ページ全体の決まり（検索用の meta など）は省いてあるので、公式ガイドに従って足す。
 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>pr-explainer: 全体の地図の見本</title>
+<title>pr-explainer: 全体を説明するページの見本</title>
 <style>
 /* 閲覧画面のテーマ（data-theme）、無ければ OS の設定に付いていく */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#10151d);--ink:light-dark(#16202e,#e8edf5);--sub:light-dark(#4b586b,#a9b5c7);--line:light-dark(#b4bfcf,#465368);
---soft:light-dark(#dfe9fb,#1d2c47);--key:light-dark(#1f4e9e,#8fb8ff);--on-key:light-dark(#fff,#0d1a30);--band:light-dark(#1f4e9e,#17366b);--here:#ffd34d}
+--key:light-dark(#1f4e9e,#8fb8ff);--on-key:light-dark(#fff,#0d1a30);--band:light-dark(#1f4e9e,#17366b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.8 "Hiragino Sans","Noto Sans JP",sans-serif}
 section{padding:clamp(32px,5vw,64px) max(5vw,16px)}
 section>*{max-width:1120px;margin-inline:auto}
-section>p{max-width:44em;margin-inline:max(0px,(100% - 1120px)/2) auto}
-h1,h2{font-weight:900;line-height:1.35;margin:0 0 12px;text-wrap:balance}
+section>p{max-width:44em;margin:0 auto 14px max(0px,(100% - 1120px)/2)}
+h1,h2{font-weight:900;line-height:1.35;margin-block:0 12px;text-wrap:balance}
 h1{font-size:clamp(26px,4.4vw,42px)}h2{font-size:clamp(20px,3vw,28px)}
-p{margin:0 0 14px;max-width:44em}
-.asof{font-size:14px;color:var(--sub);margin:14px 0 0}
+section>.asof{font-size:14px;color:var(--sub);margin-block:14px 0}
+
+/* 最初の画面。濃い地を画面の端まで敷く */
+.band{background:var(--band);color:#fff}
 
 /* 地図: 列が利用者から見た流れ、カードが PR */
 .map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:22px}
 .col{display:grid;gap:12px;align-content:start}
 .step{position:relative;border-bottom:3px solid currentColor;padding:0 22px 8px 0}
-.step b{display:block;line-height:1.5}.step small{font-size:13px;color:var(--sub)}
+.step b{display:block;line-height:1.5}.step small{font-size:13px}
 .col:not(:last-child) .step::after{content:"→";position:absolute;right:0;top:0;font-weight:700}
-.pr{border:2px solid var(--line);border-radius:12px;padding:12px;font-size:14px;line-height:1.6}
+.pr{border:2px solid #fff;border-radius:12px;padding:12px;font-size:14px;line-height:1.6}
 .pr strong{display:block;font-size:15px;text-wrap:balance}
-.pr .meta{display:block;color:var(--sub);font-size:13px;margin-top:6px}
-.pr.done{background:var(--soft);border-color:var(--soft)}
+.pr .meta{display:block;font-size:13px;margin-top:6px}
+.pr.done{background:#fff;color:#16202e}
 .pr.todo{border-style:dashed}
-.pr.here{background:var(--key);border-color:var(--key);color:var(--on-key)}
-.pr.here .meta{color:inherit}
-.tag{display:inline-block;background:var(--here);color:#14201c;font-weight:700;font-size:13px;border-radius:6px;padding:0 8px;margin-bottom:6px}
 
-/* 全体のページの最初の画面。濃い地を画面の端まで敷き、入ったものほど明るく見せる */
-.band{background:var(--band);color:#fff}
-.band :is(small,.meta,.asof){color:inherit}
-.band .pr{border-color:#fff}
-.band .pr.done{background:#fff;color:#16202e}
-
-/* どこまで入ると何ができるか */
-.gain{list-style:none;margin:22px 0 0;padding:0}
+/* どこまで入ると、何ができるか */
+.gain{list-style:none;margin-block:22px 0;padding:0}
 .gain li{display:grid;grid-template-columns:44px minmax(0,1fr) 7em;gap:12px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}
 .gain .n{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;line-height:1}
 .gain .done .n{background:var(--key);border-color:var(--key);color:var(--on-key)}
@@ -63,23 +54,14 @@ p{margin:0 0 14px;max-width:44em}
 </head>
 <body>
 
-<!-- 1. PR のページに置くとき。最初の画面のすぐ後に入れる -->
-<section>
-<h2>この PR は 4 本のうちの 2 本目で、「古い写真が残る」を直す</h2>
-<p>保存先を新しくする 1 本目はもう入っています。この PR で、差し替えた写真が全員に見えるようになります。差し替えたことを相手に知らせるのは 3 本目の担当で、ここには含みません。</p>
-<div class="map" data-here="2"></div>
-<p class="asof">PR の状態は 1 月 15 日に確かめたものです。</p>
-</section>
-
-<!-- 2. 全体を説明するページのとき。濃い地の部分がページの最初の画面になる -->
 <section class="band">
 <h1>差し替えた写真が、すぐ全員に見えるようにする</h1>
 <p>いまは、写真を差し替えても古いまま見える人がいます。3 つの課題を 4 本の PR に分けて直しています。1 本目まで入っていて、次の 2 本目で古い写真が残らなくなります。</p>
-<div class="map"></div>
+<div class="map" id="map"></div>
 </section>
 <section>
 <h2>どこまで入ると、何ができるか</h2>
-<ol class="gain"></ol>
+<ol class="gain" id="gain"></ol>
 <p class="asof">PR の状態は 1 月 15 日に確かめたものです。</p>
 </section>
 
@@ -91,11 +73,9 @@ const prs=[
 {n:2,step:2,st:'doing',state:'レビュー中',title:'差し替えと同時に、古い写しを捨てる',issue:'課題 A 古い写真が残る',after:1,gain:'誰が開いても新しい写真が見える'},
 {n:3,step:3,st:'doing',state:'作業中',title:'差し替えたことを相手に知らせる',issue:'課題 B 差し替えに気づけない',after:2,gain:'開かなくても、差し替えに気づける'},
 {n:4,step:0,st:'todo',state:'未着手',title:'アプリに差し替えのボタンを置く',issue:'課題 C 消して送り直すしかない',after:2,gain:'消して送り直さなくても、その場で差し替えられる'}];
-document.querySelectorAll('.map').forEach(m=>{
-const here=Number(m.dataset.here);
-m.innerHTML=steps.map(([name,who],i)=>`<div class="col"><div class="step"><b>${name}</b><small>${who}</small></div>${prs.filter(p=>p.step===i).map(p=>
-`<div class="pr ${p.st}${p.n===here?' here':''}"${p.n===here?' aria-current="true"':''}>${p.n===here?'<span class="tag">いまここ</span>':''}<strong>${p.n}. ${p.title}</strong><span class="meta">${p.issue}</span><span class="meta">${p.state}${p.after?`・${p.after} の後に入れる`:''}</span></div>`).join('')}</div>`).join('')});
-document.querySelector('.gain').innerHTML=prs.map(p=>`<li class="${p.st}"><span class="n">${p.n}</span><span>${p.gain}</span><span class="st">${p.state}</span></li>`).join('');
+document.getElementById('map').innerHTML=steps.map(([name,who],i)=>`<div class="col"><div class="step"><b>${name}</b><small>${who}</small></div>${prs.filter(p=>p.step===i).map(p=>
+`<div class="pr ${p.st}"><strong>${p.n}. ${p.title}</strong><span class="meta">${p.issue}</span><span class="meta">${p.state}${p.after?`・${p.after} の後に入れる`:''}</span></div>`).join('')}</div>`).join('');
+document.getElementById('gain').innerHTML=prs.map(p=>`<li class="${p.st}"><span class="n">${p.n}</span><span>${p.gain}</span><span class="st">${p.state}</span></li>`).join('');
 }</script>
 </body>
 </html>

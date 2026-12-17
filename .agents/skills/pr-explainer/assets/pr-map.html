@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!--
+  PR のページで「全体のどこか」を示す地図の見本。最初の画面のすぐ後に入れる。題材は架空（hero.html と同じ、写真の差し替え）。
+  借りるのは構造: 列は利用者から見た流れ、カードは PR。扱う PR だけを塗り、「いまここ」を付ける。配色は PR ごとに決め直す。
+  ページ全体の決まり（検索用の meta など）は省いてあるので、公式ガイドに従って足す。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pr-explainer: PR のページに置く地図の見本</title>
+<style>
+/* 閲覧画面のテーマ（data-theme）、無ければ OS の設定に付いていく */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10151d);--ink:light-dark(#16202e,#e8edf5);--sub:light-dark(#4b586b,#a9b5c7);--line:light-dark(#b4bfcf,#465368);
+--soft:light-dark(#dfe9fb,#1d2c47);--key:light-dark(#1f4e9e,#8fb8ff);--on-key:light-dark(#fff,#0d1a30);--here:#ffd34d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.8 "Hiragino Sans","Noto Sans JP",sans-serif}
+section{padding:clamp(32px,5vw,64px) max(5vw,16px)}
+section>*{max-width:1120px;margin-inline:auto}
+section>p{max-width:44em;margin:0 auto 14px max(0px,(100% - 1120px)/2)}
+h2{font-weight:900;font-size:clamp(20px,3vw,28px);line-height:1.35;margin-block:0 12px;text-wrap:balance}
+section>.asof{font-size:14px;color:var(--sub);margin-block:14px 0}
+
+/* 地図: 列が利用者から見た流れ、カードが PR */
+.map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:22px}
+.col{display:grid;gap:12px;align-content:start}
+.step{position:relative;border-bottom:3px solid currentColor;padding:0 22px 8px 0}
+.step b{display:block;line-height:1.5}.step small{font-size:13px;color:var(--sub)}
+.col:not(:last-child) .step::after{content:"→";position:absolute;right:0;top:0;font-weight:700}
+.pr{border:2px solid var(--line);border-radius:12px;padding:12px;font-size:14px;line-height:1.6}
+.pr strong{display:block;font-size:15px;text-wrap:balance}
+.pr .meta{display:block;color:var(--sub);font-size:13px;margin-top:6px}
+.pr.done{background:var(--soft);border-color:var(--soft)}
+.pr.todo{border-style:dashed}
+.pr.here{background:var(--key);border-color:var(--key);color:var(--on-key)}
+.pr.here .meta{color:inherit}
+.tag{display:inline-block;background:var(--here);color:#16202e;font-weight:700;font-size:13px;border-radius:6px;padding:0 8px;margin-bottom:6px}
+@media(max-width:640px){
+.map{grid-template-columns:minmax(0,1fr);gap:20px}
+.col:not(:last-child) .step::after{content:"↓"}}
+</style>
+</head>
+<body>
+
+<section>
+<h2>この PR は 4 本のうちの 2 本目で、「古い写真が残る」を直す</h2>
+<p>保存先を新しくする 1 本目はもう入っています。この PR で、差し替えた写真が全員に見えるようになります。差し替えたことを相手に知らせるのは 3 本目の担当で、ここには含みません。</p>
+<div class="map" id="map"></div>
+<p class="asof">PR の状態は 1 月 15 日に確かめたものです。</p>
+</section>
+
+<script>{
+const here=2; // この PR
+const steps=[['写真を送る','A さんのアプリ'],['保存する','サーバー'],['写しを配る','サーバー'],['写真を見る','B さんのアプリ']];
+// 並びはマージする順。実際のページでは、題名を PR か、その PR を説明するページへのリンクにする
+const prs=[
+{n:1,step:1,st:'done',state:'マージ済み',title:'保存先の写真を入れ替えられるようにする',issue:'課題 A 古い写真が残る'},
+{n:2,step:2,st:'doing',state:'レビュー中',title:'差し替えと同時に、古い写しを捨てる',issue:'課題 A 古い写真が残る',after:1},
+{n:3,step:3,st:'doing',state:'作業中',title:'差し替えたことを相手に知らせる',issue:'課題 B 差し替えに気づけない',after:2},
+{n:4,step:0,st:'todo',state:'未着手',title:'アプリに差し替えのボタンを置く',issue:'課題 C 消して送り直すしかない',after:2}];
+document.getElementById('map').innerHTML=steps.map(([name,who],i)=>`<div class="col"><div class="step"><b>${name}</b><small>${who}</small></div>${prs.filter(p=>p.step===i).map(p=>
+`<div class="pr ${p.st}${p.n===here?' here':''}"${p.n===here?' aria-current="true"':''}>${p.n===here?'<span class="tag">いまここ</span>':''}<strong>${p.n}. ${p.title}</strong><span class="meta">${p.issue}</span><span class="meta">${p.state}${p.after?`・${p.after} の後に入れる`:''}</span></div>`).join('')}</div>`).join('');
+}</script>
+</body>
+</html>
