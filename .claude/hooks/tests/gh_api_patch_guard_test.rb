@@ -326,8 +326,12 @@ class GhApiPatchGuardTest < Minitest::Test
         "gh api -X POST #{R}/issues/1/comments --input #{body}"
       ])
       assert_includes verdict("#{patch} #{both}").last, "body, state"
-      # 同じコマンドの前の処理がファイルを書き換えうるので、body だけのファイルでも読まずに差し戻す
-      assert_all(:deny, ["cat #{body}; #{patch} #{body}"])
+      # 同じコマンドのほかの処理がファイルを書き換えうるので、body だけのファイルでも読まずに差し戻す。
+      # zsh はコマンドの無いリダイレクトを cat として実行するので、プロセス置換の中の > f <<<'...' も書き込む
+      assert_all(:deny, [
+        "cat #{body}; #{patch} #{body}",
+        %(#{patch} #{body} < <(> #{body} <<<'{"body":"x","state":"closed"}'))
+      ])
     ensure
       FileUtils.rm_rf(shared) if shared
     end

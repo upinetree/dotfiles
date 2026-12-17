@@ -283,10 +283,24 @@ def graphql_query(fields)
   queries[0][:value]
 end
 
-# コマンド全体が 1 つのコマンド呼び出しだけでできているか
+# コマンド全体が 1 つのコマンド呼び出しだけでできているか。文はプロセス置換などの中も数える。
+# zsh はコマンドの無いリダイレクト（> f <<<'...'）を cat として実行するので、CallExpr の無い文も
+# ファイルを書き換えうる。構文木の文は Type を持たず、Cmd か Redirs を持つ
 def alone?(ast, calls)
   stmts = ast.fetch("Stmts", [])
-  calls.size == 1 && stmts.size == 1 && stmts[0].dig("Cmd", "Type") == "CallExpr" && !stmts[0]["Background"]
+  calls.size == 1 && count_stmts(ast) == 1 && stmts[0].dig("Cmd", "Type") == "CallExpr" && !stmts[0]["Background"]
+end
+
+def count_stmts(node)
+  case node
+  when Hash
+    own = (!node.key?("Type") && (node.key?("Cmd") || node.key?("Redirs"))) ? 1 : 0
+    own + node.each_value.sum { |v| count_stmts(v) }
+  when Array
+    node.sum { |v| count_stmts(v) }
+  else
+    0
+  end
 end
 
 # --input のファイルが body だけを送る JSON なら nil、そうでなければ確認に回す理由を返す。
