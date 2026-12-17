@@ -44,8 +44,12 @@ class CompanyInfoJudgeTest < Minitest::Test
 
   # --- 判定の結果と、判定できないとき
 
-  def test_commit_passes_when_nothing_is_found
-    assert_committed commit("feat: x")
+  def test_passes_and_says_so_when_nothing_is_found
+    _, err = assert_committed commit("feat: x")
+    assert_includes err, "1 件を判定、問題なし"
+    commit("feat: y")
+    _, err = git("push", "origin", "main")
+    assert_includes err, "2 件を判定、問題なし"
   end
 
   def test_stops_commit_and_push_and_shows_the_finding

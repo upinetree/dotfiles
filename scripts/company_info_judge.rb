@@ -90,7 +90,11 @@ class CompanyInfoJudge
       else raise Failure, "使い方が違います: #{[mode, *args].join(" ")}"
       end
     found = judge_all(targets).reject { |_, findings| findings.empty? }
-    return true if found.empty?
+    if found.empty?
+      # 黙って通すと、判定したのか hook が動かなかったのかを後から見分けられない
+      warn "company-info: #{targets.empty? ? "判定する対象なし" : "#{targets.size} 件を判定、問題なし"}"
+      return true
+    end
 
     warn "company-info: 勤務先に固有の情報とみられる記述があるので止めました。"
     found.each do |target, findings|
