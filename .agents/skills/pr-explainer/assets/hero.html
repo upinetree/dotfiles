@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!--
+  pr-explainer の「最初の画面」の見本の一つ。ほかの形が合う PR では使わない。題材は架空（写真を差し替えても、相手には古い写真が見え続ける不具合）。
+  借りるのは構造: 左から右への並び、2 組の切り替え、状態ごとの解説文、狭い画面での縦積み。
+  題材・小物・配色は PR ごとに決め直す。
+  ページ全体の決まり（検索用の meta など）は省いてあるので、公式ガイドに従って足す。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pr-explainer: 最初の画面の見本</title>
+<style>
+/* 絵の色は明暗で変えない。絵の外の地だけが、閲覧画面のテーマ（data-theme か OS の設定）に付いていく */
+:root{color-scheme:light dark;--ink:#16202e;--before:#8f2f4b;--after:#1f4e9e;--soft:#eef0f4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:light-dark(#fff,#10151d);font:500 16px/1.8 "Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink)}
+#hero{background:var(--before);color:#fff;padding:clamp(36px,5vw,72px) max(5vw,16px);transition:background .35s}
+#hero[data-v=after]{background:var(--after)}
+.in{max-width:1120px;margin-inline:auto}
+h1{font-weight:900;font-size:clamp(28px,5vw,48px);line-height:1.25;margin:0 0 14px;text-wrap:balance}
+p{margin:0 0 14px;max-width:44em}
+#hero code{background:rgba(0,0,0,.28);color:#fff;padding:1px 5px;border-radius:4px}
+
+/* 切り替え */
+.ctl{display:flex;flex-wrap:wrap;gap:12px 28px;margin:22px 0 18px}
+.ctl div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ctl span{margin-right:6px;font-weight:700}
+button{font:inherit;font-weight:700;min-height:44px;padding:4px 16px;border-radius:22px;border:2px solid #fff;background:transparent;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#fff;color:var(--ink)}
+button:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+
+/* 操作する人 → サーバーの中 → 受け取る人 */
+.stage{display:grid;--gap:clamp(56px,9vw,112px);grid-template-columns:minmax(0,1fr) var(--gap) minmax(0,1.35fr) var(--gap) minmax(0,1fr);align-items:center;color:var(--ink)}
+.phone{background:#fff;border:7px solid var(--ink);border-radius:26px;min-height:320px;padding:14px 12px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.5}
+.who{font-weight:700;text-align:center;border-bottom:1px solid #ddd;padding-bottom:8px}
+.pic{border-radius:12px;overflow:hidden;background:var(--soft)}
+.pic svg{display:block;width:100%;height:auto}
+.msg{border-radius:12px;padding:10px 12px;font-weight:700;background:var(--ink);color:#fff;margin-top:auto;text-wrap:balance}
+.msg.bad{background:none;border:2px dashed var(--before);color:var(--before)}
+.srv{background:#fff;border-radius:14px;padding:14px;display:grid;gap:12px;font-size:14px;line-height:1.5}
+.srv strong{display:block}
+.box{background:var(--soft);border-radius:10px;padding:10px 12px}
+.box.bad{background:none;border:2px dashed var(--before);color:var(--before);font-weight:700}
+.ar{text-align:center;font-size:13px;font-weight:700;color:#fff;line-height:1.35;padding:0 4px}
+.ar svg{display:block;width:100%;height:20px;margin-top:4px}
+#verdict{margin:18px 0 0;min-height:3.6em;max-width:none}
+.note{font-size:14px;opacity:.9;margin:0}
+
+/* チャットの横（700px 前後）では横並びを保ち、スマホの幅で縦に積んで矢印も下向きに替える */
+@media(min-width:641px){.ar .vt{display:none}}
+@media(max-width:640px){
+.stage{grid-template-columns:minmax(0,1fr)}
+.phone{min-height:0;width:min(100%,320px);margin-inline:auto}
+.ar{padding:10px 0}.ar .hz{display:none}.ar svg{width:20px;height:34px;margin:4px auto 0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- 絵の部品。old と new を見間違えないよう、形も色も変える -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="pic-old" viewBox="0 0 160 110"><rect width="160" height="110" fill="#f3d9a4"/><path d="M50 40 58 20 72 34h16l14-14 8 20v30a30 24 0 0 1-60 0z" fill="#6b5a4b"/><circle cx="69" cy="56" r="4" fill="#fff"/><circle cx="91" cy="56" r="4" fill="#fff"/><path d="M75 67h10l-5 6z" fill="#f2a7a0"/></symbol>
+<symbol id="pic-new" viewBox="0 0 160 110"><rect width="160" height="110" fill="#bfe0ee"/><ellipse cx="46" cy="54" rx="11" ry="24" fill="#a5672f"/><ellipse cx="114" cy="54" rx="11" ry="24" fill="#a5672f"/><circle cx="80" cy="56" r="33" fill="#d99a55"/><circle cx="68" cy="50" r="4" fill="#2b1c10"/><circle cx="92" cy="50" r="4" fill="#2b1c10"/><ellipse cx="80" cy="63" rx="7" ry="5" fill="#2b1c10"/><path d="M74 72q6 8 12 0z" fill="#e2706a"/></symbol>
+</svg>
+
+<header id="hero" data-v="before"><div class="in">
+<h1>写真を差し替えたのに、相手には古い写真が見え続ける</h1>
+<p>写真は正しく保存されています。ところが、早く表示するための「写しの置き場」に古い写真が残り、一度見た人にはそちらが返っていました。この PR は、差し替えと同時に写しを捨てます。</p>
+
+<div class="ctl">
+<div role="group" aria-label="コードの状態"><span>コード</span><button data-k="v" data-x="before" aria-pressed="true">変更前</button><button data-k="v" data-x="after" aria-pressed="false">変更後</button></div>
+<div role="group" aria-label="B さんの状態"><span>受け取る B さん</span><button data-k="s" data-x="seen" aria-pressed="true">前にも見た人</button><button data-k="s" data-x="first" aria-pressed="false">初めて見る人</button></div>
+</div>
+
+<div class="stage">
+<div class="phone"><div class="who">A さんのアプリ</div><div class="pic"><svg viewBox="0 0 160 110" role="img" aria-label="犬の写真"><use href="#pic-new"/></svg></div><div class="msg">犬の写真に差し替えた</div></div>
+<div class="ar">写真を<br>送る<svg class="hz" viewBox="0 0 80 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 10H74M64 3l12 7-12 7" fill="none" stroke="#fff" stroke-width="2.5"/></svg><svg class="vt" viewBox="0 0 20 34" aria-hidden="true"><path d="M10 2V30M3 22l7 9 7-9" fill="none" stroke="#fff" stroke-width="2.5"/></svg></div>
+<div class="srv"><div class="box"><strong>写真の保存先</strong>犬の写真（新しい）</div><div id="copy" class="box bad"></div></div>
+<div class="ar">写真を<br>開く<svg class="hz" viewBox="0 0 80 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 10H74M64 3l12 7-12 7" fill="none" stroke="#fff" stroke-width="2.5"/></svg><svg class="vt" viewBox="0 0 20 34" aria-hidden="true"><path d="M10 2V30M3 22l7 9 7-9" fill="none" stroke="#fff" stroke-width="2.5"/></svg></div>
+<div class="phone"><div class="who">B さんのアプリ</div><div class="pic"><svg id="seen" viewBox="0 0 160 110" role="img" aria-label=""><use href="#pic-old"/></svg></div><div id="msg" class="msg bad"></div></div>
+</div>
+
+<p id="verdict" aria-live="polite"></p>
+<p class="note">画面はイメージです。</p>
+</div></header>
+
+<script>{
+const $=i=>document.getElementById(i),st={v:'before',s:'seen'};
+// 解説文は「コードの状態 × 相手の状態」の組み合わせごとに書く
+const say={
+before:{seen:'前に見たときの写しが残っているので、保存先が新しくなっても古い写真が返ります。',
+first:'写しがまだ無いので、保存先から新しい写真を取ります。だから一部の人だけで起きていました。'},
+after:{seen:'差し替えたときに古い写しを捨てるので、次に開くと保存先から新しい写真を取ります。',
+first:'動きは変更前と同じです。もともと写しが無いので、捨てるものもありません。'}};
+function draw(){
+const ok=st.v==='after'||st.s==='first';
+$('hero').dataset.v=st.v;
+document.querySelectorAll('#hero button').forEach(b=>b.setAttribute('aria-pressed',st[b.dataset.k]===b.dataset.x));
+$('copy').className='box'+(ok?'':' bad');
+$('copy').innerHTML='<strong>写しの置き場</strong>'+(st.s==='first'?'まだ何も無い':ok?'古い写しを捨てた':'猫の写真（古い）が残っている');
+$('seen').querySelector('use').setAttribute('href',ok?'#pic-new':'#pic-old');
+$('seen').setAttribute('aria-label',ok?'犬の写真':'猫の写真');
+$('msg').className='msg'+(ok?'':' bad');
+$('msg').textContent=ok?'新しい写真が見える':'古い写真のまま';
+$('verdict').textContent=say[st.v][st.s];
+}
+$('hero').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st[b.dataset.k]=b.dataset.x;draw()}});
+draw();
+}</script>
+</body>
+</html>
