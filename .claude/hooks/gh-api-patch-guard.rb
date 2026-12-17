@@ -34,6 +34,8 @@
 #
 # 通すもの:
 #   - GET・HEAD（-X GET にフィールドを付けた検索も含む）
+#   - --help・-h を付けたもの。gh はヘルプを出すだけでリクエストを送らない。-f --help=x のように値を取る
+#     フラグの値になった --help はフラグでないので数えない（gh はそれをフィールドとして送る）
 #   - gh api graphql の読み取り。GraphQL は書き込みに mutation キーワードが要るので、
 #     クエリにその語が無ければ読み取りとみなす
 #   - 次のエンドポイントへの PATCH で、送るフィールドが body だけのもの
@@ -223,6 +225,7 @@ def parse(words)
   fields = []
   input = false
   hostname = nil
+  help = false
   i = 2
   while i < words.size
     w = words[i]
@@ -256,12 +259,14 @@ def parse(words)
       hostname = value if flag == "--hostname"
     elsif BOOL_FLAGS.include?(flag) && value.nil?
       nil
+    elsif %w[--help -h].include?(w)
+      help = true
     else
       raise Unreadable, "知らないフラグ #{w} があります（値を取るかどうかで後ろの引数の読み方が変わります。gh に増えたフラグならフックの一覧に足してください）"
     end
     i += 1
   end
-  {method: method.to_s.upcase, endpoint: endpoint.to_s, fields: fields, input: input, hostname: hostname}
+  {method: method.to_s.upcase, endpoint: endpoint.to_s, fields: fields, input: input, hostname: hostname, help: help}
 end
 
 # 相対パスは cwd 次第で、symlink は scratchpad の外を指しうるので、絶対パスを realpath にして比べる。
@@ -325,6 +330,7 @@ def judge(call)
   rescue Unreadable => e
     ask("gh api が書き込みでないか、コマンドを読んで確認してください。フックが形を読み取れませんでした: #{e.message}")
   end
+  return if req[:help]
 
   if req[:hostname]
     ask("--hostname #{req[:hostname].empty? ? "（空）" : req[:hostname]} が意図した送り先か確認してください。GitHub 以外へも送れます")

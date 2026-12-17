@@ -65,6 +65,10 @@ class GhApiPatchGuardTest < Minitest::Test
       # shfmt は空の '' に Value を出さないので、読み落とすと判定がエラーで止まっていた
       %(gh api -X PATCH #{R}/issues/1 -f body=''),
       %(ssh-keygen -y -P '' -f k >/dev/null; gh api #{R}/issues/1),
+      # --help があれば gh はヘルプを出すだけで送らない
+      %(gh api --help | grep -n -i escape),
+      %(gh api -h),
+      %(gh api -X DELETE #{R}/issues/comments/1 --help),
       # gh 自身が実行前にエラーにする（gh 2.103.3 で確かめた）。-R は api の前に置けない
       %(gh -R o/r api -X PATCH #{CLOSE})
     ])
@@ -83,6 +87,8 @@ class GhApiPatchGuardTest < Minitest::Test
 
   def test_patch_scope
     assert_all(:ask, [
+      %(gh api -X PATCH #{R}/issues/1 -f --help=x), # 値になった --help はフィールドとして送られる
+      %(gh api --help=false -X DELETE #{R}/issues/comments/1),
       %(gh api -X PATCH #{R}/issues/1 -f body=x -f state=closed),
       %(gh api -X PATCH #{R}/issues/1/labels -f body=x),
       %(gh api -X PATCH #{R}/issues/1 --input body.json),
