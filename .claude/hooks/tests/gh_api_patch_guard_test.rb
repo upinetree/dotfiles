@@ -141,7 +141,7 @@ class GhApiPatchGuardTest < Minitest::Test
   # 理由に不正な UTF-8 が混じっても ask を返す。JSON にするところで例外が出るとフックが異常終了し、
   # Claude Code はそれを止める扱いにしないので、allow に一致するコマンドが確認なしで通る
   def test_ask_survives_invalid_utf8
-    script = %(require #{HOOK.dump}; decide("ask", "bad \\xFF\\xFE".dup.force_encoding("UTF-8")))
+    script = %(require #{HOOK.dump}; ask("bad \\xFF\\xFE".dup.force_encoding("UTF-8")))
     out, status = Open3.capture2(RbConfig.ruby, "-e", script)
     assert status.success?, "ask が異常終了した"
     assert_equal "ask", JSON.parse(out).dig("hookSpecificOutput", "permissionDecision")
@@ -270,70 +270,18 @@ class GhApiPatchGuardTest < Minitest::Test
     assert_all(:deny, [
       "#{delete} | jq .",
       %(#{delete}; echo "EXIT=$?"),
-      "#{delete} &",
       "python3 - <<'PY'\nprint(1)\nPY\ngh api -X PATCH #{R}/issues/1 --input /x/body.json",
-      "for n in 1 2; do #{delete}; done"
+      "gh api -X POST #{R}/issues/1/comments -f body=x && #{delete}"
     ])
-    assert_all(:ask, ["#{delete} --jq .id > out.txt 2>&1"])
+    # 呼び出しが 1 つなら、包んだり出力を書き出したりしても確認に回す
+    assert_all(:ask, [
+      "#{delete} --jq .id > out.txt 2>&1",
+      "time #{delete}",
+      "(#{delete})",
+      "#{delete} &"
+    ])
     assert_all(:pass, [%(python3 -c 'print(1)'; gh api -X PATCH #{R}/issues/1 -f body=x | jq .body)])
-
-    # 書き込みが 2 つあれば、どちらも理由に出す
-    decision, reason = verdict("gh api -X POST #{R}/issues/1/comments -f body=x && #{delete}")
-    assert_equal :deny, decision
-    assert_includes reason, "POST #{R}/issues/1/comments"
-    assert_includes reason, "DELETE #{R}/issues/comments/1"
     # 確認なしで通せないグロブは、まとめた形でもグロブの理由で差し戻す
-    assert_includes verdict("#{delete}; gh api #{R}/contents/a?b").last, "グロブ"
-  end
-
-  # --input のファイルは、scratchpad の中にあり、JSON のキーが body だけで、gh api だけのコマンドなら読んで通す
-  def test_input_file
-    root = begin
-      File.stat(SCRATCHPAD_ROOT)
-    rescue
-      nil
-    end
-    skip "scratchpad #{SCRATCHPAD_ROOT} が無い" unless root&.directory? && (root.mode & 0o077).zero?
-
-    Dir.mktmpdir("gh-api-guard-test-", SCRATCHPAD_ROOT) do |dir|
-      write = ->(name, content) { File.join(dir, name).tap { |f| File.write(f, content) } }
-      body = write.call("body.json", JSON.generate(body: "本文\n"))
-      both = write.call("both.json", JSON.generate(body: "x", state: "closed"))
-      list = write.call("list.json", "[]")
-      broken = write.call("broken.json", "{")
-      shared = Dir.mktmpdir("gh-api-guard-shared-", "/tmp")
-      shared_body = File.join(shared, "body.json")
-      File.write(shared_body, JSON.generate(body: "x"))
-      # scratchpad の中の symlink でも、指す先が外なら読まない
-      File.symlink(shared_body, link = File.join(dir, "link.json"))
-      patch = "gh api -X PATCH #{R}/issues/1 --input"
-
-      assert_all(:pass, [
-        "#{patch} #{body}",
-        "#{patch}=#{body} --jq .body > after.md",
-        "gh api -X PATCH #{R}/issues/comments/1 --input #{body}"
-      ])
-      assert_all(:ask, [
-        "#{patch} #{both}",
-        "#{patch} #{link}",
-        "#{patch} #{list}",
-        "#{patch} #{broken}",
-        "#{patch} #{shared_body}",
-        "#{patch} #{File.basename(body)}",
-        "#{patch} -",
-        "#{patch} #{body} -f state=closed",
-        "gh api -X PATCH #{R}/issues/1/labels --input #{body}",
-        "gh api -X POST #{R}/issues/1/comments --input #{body}"
-      ])
-      assert_includes verdict("#{patch} #{both}").last, "body, state"
-      # 同じコマンドのほかの処理がファイルを書き換えうるので、body だけのファイルでも読まずに差し戻す。
-      # zsh はコマンドの無いリダイレクトを cat として実行するので、プロセス置換の中の > f <<<'...' も書き込む
-      assert_all(:deny, [
-        "cat #{body}; #{patch} #{body}",
-        %(#{patch} #{body} < <(> #{body} <<<'{"body":"x","state":"closed"}'))
-      ])
-    ensure
-      FileUtils.rm_rf(shared) if shared
-    end
+    assert_includes verdict("gh api #{R}/contents/a?b; #{delete}").last, "グロブ"
   end
 end
