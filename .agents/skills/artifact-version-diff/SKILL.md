@@ -34,7 +34,7 @@ Artifact を読むツールにバージョンを指定する引数は無く、�
 - `path` の結果はタグ（`<untrusted-document-…>`）で包まれて返る。スクリプトに渡すファイルは、包まれない `paths` で取る
 - `paths` の保存先は Artifact ごとに決まっていて、読み直すと上書きされる。編集や比較に使うファイルは、先に別の場所へコピーする
 - `paths` を渡した 1 回の呼び出しのファイルは、すべて同じバージョンのもの
-- 組み込みの `Artifact` ツールしか無い環境では、後述の「`Artifact` ツールで行うとき」の読み替えを使う
+- `claude-artifacts` が無く、組み込みの `Artifact` ツールしか無い環境でだけ、[読み替え表](references/builtin-artifact-tool.md)を読む
 
 ## 添付ファイルの形
 
@@ -182,24 +182,6 @@ publish のたびに、ページの publish と同じ呼び出しで添付 3 つ
   人が主な読み手のページ（PdM 向けなど）では経緯をページに文章で書き続ける
 - 本文の整理（段落の移動・統合など）の経緯も、本文に「〜へ移した（日付）」と書かず summary に書く。
   本文に残すのは今の内容と、読むのに要るナビゲーション（移した先の節へのリンクの見出しなど）だけにする
-
-## `Artifact` ツールで行うとき
-
-組み込みの `Artifact` ツールしか無い環境では、次のように読み替える（2026-10 に使っていたときの挙動で、その後は確かめ直していない。手順の順番と添付の形は同じ）。
-
-| MCP                      | `Artifact` ツール                                                            |
-| ------------------------ | ---------------------------------------------------------------------------- |
-| `slug`                   | `url`                                                                        |
-| `list_files`             | `action:"list"`・`scope:"files"`                                             |
-| `read_file` の `path(s)` | `action:"read"` に `path(s)`。バージョン ID は結果の頭の `from version <ID>` |
-| `read_artifact`          | `action:"read"` に `url` だけ                                                |
-| `publish_files`          | `action:"publish"`。ページは `file_path`、添付は `files`                     |
-
-- publish の前に、`url` だけの read でページを取って全行読む。`path:"index.html"` の read だけでは publish が拒否される。
-  上書きする添付も、先に read か `list` で見ておく
-- 編集して publish するファイルは、read の保存ファイルから外枠（`<!doctype html>…<body>` と `</body></html>`）を外したものにする
-- 添付には `contentType` に `text/plain` を付ける（`; charset=utf-8` を付けると拒否される）
-- 他人の Artifact で存在しない path を読むと `HTTP 415` で失敗する。添付の有無は `list` で確かめる
 
 ## スクリプト
 
